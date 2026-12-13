@@ -29,6 +29,10 @@ original command-line flags. Command-line values are kept as strings, so `main.p
 the command line. The effective record can't be used as input, because `main.py` writes some derived values back
 into the settings it records.
 
+Each input file has `motif_mask_padded_nodes: false`: the paper runs also counted motifs on the padded
+nodes of the reconstructed graphs. Set it to `true` to exclude them (the fixed behaviour, and the default
+when a config does not set it).
+
 Each input file has `rule_prune_score: original`, the rule-pruning score the paper used. Change it to
 `no_local_mult` to keep every rule with CP > prior (score `2*(ln CP - ln prior)`); it only matters when
 `rule_prune` is true.

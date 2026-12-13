@@ -2185,6 +2185,7 @@ def merge_datasets(train_dataset, test_dataset=None):
         'processed_Xs':          [],
         'processed_node_onehot': [],
         'processed_edge_onehot': [],
+        'num_nodes':             [],   # true (unpadded) size of each graph, in the same order
     }
 
     for ds in sources:
@@ -2193,6 +2194,7 @@ def merge_datasets(train_dataset, test_dataset=None):
         merged['processed_Xs']          += list(ds.processed_Xs)
         merged['processed_node_onehot'] += _get_list(ds, 'processed_node_onehot', n)
         merged['processed_edge_onehot'] += _get_list(ds, 'processed_edge_onehot', n)
+        merged['num_nodes']             += [int(adj.shape[0]) for adj in ds.list_adjs]
 
     merged['max_num_nodes'] = max(ds.max_num_nodes for ds in sources)
 
@@ -2353,7 +2355,11 @@ class DataWrapper:
         edge_onehot_info: Optional[Dict] = None,
         edge_feature_info_mapping: Optional[Dict] = None,
         device:           str = 'cuda',
+        node_counts=None,
     ):
+        """node_counts: optional true size of each graph (merged['num_nodes']). When given, padded positions are
+        zeroed - edges, the A+I diagonal, node and edge attributes - so padded nodes add nothing to the real motif
+        counts, matching ReconstructedDataWrapper(node_counts=...) on the predicted side."""
         self.device        = device
         self.relation_keys = relation_keys
 
@@ -2411,6 +2417,22 @@ class DataWrapper:
         else:
             self.all_edge          = None
             self.has_edge_features = False
+
+        # ── Exclude padded nodes (same convention as ReconstructedDataWrapper) ──
+        self.node_mask = None
+        if node_counts is not None:
+            counts = torch.as_tensor(list(node_counts), dtype=torch.long).clamp(min=0, max=N_max)
+            if counts.numel() != self.num_graphs:
+                raise ValueError(f"node_counts has {counts.numel()} entries for {self.num_graphs} graphs")
+            node_mask = (torch.arange(N_max).unsqueeze(0) < counts.unsqueeze(1)).float()  # (G, N_max)
+            pair_mask = node_mask.unsqueeze(2) * node_mask.unsqueeze(1)
+            stacked_adj = (stacked_adj * pair_mask).pin_memory()
+            self.all_adj = {rk: stacked_adj for rk in relation_keys}
+            self.all_feat_onehot = (self.all_feat_onehot * node_mask.unsqueeze(-1)).pin_memory()
+            self.all_features = (self.all_features * node_mask.unsqueeze(-1)).pin_memory()
+            if self.all_edge is not None:
+                self.all_edge = [(edge * pair_mask.unsqueeze(1)).pin_memory() for edge in self.all_edge]
+            self.node_mask = node_mask
 
         edge_shapes = (
             "[" + ", ".join(str(tuple(edge.shape)) for edge in self.all_edge) + "]"
@@ -2521,7 +2543,11 @@ class ReconstructedDataWrapper:
         use_soft_adj: bool = True,
         prob_temperature: float = 1.0,
         device: str = 'cuda',
+        node_counts=None,
     ):
+        """node_counts: optional true number of nodes per graph (length B). Graphs are padded to N_max with the
+        real nodes first, as in the training data. When given, every padded position gets zero edge, node-feature
+        and edge-feature probability, so padded nodes contribute nothing to motif counts (as in the real graphs)."""
         self.device = device
         self.relation_keys = relation_keys
         self.feature_onehot_mapping = feature_onehot_mapping
@@ -2635,6 +2661,21 @@ class ReconstructedDataWrapper:
             self.all_edge = None
             self.has_edge_features = False
 
+        # ── Exclude padded nodes ─────────────────────────────────────────────
+        self.node_mask = None
+        if node_counts is not None:
+            counts = torch.as_tensor(node_counts, device=adj_view.device).long().clamp(min=0, max=N)
+            if counts.ndim != 1 or counts.numel() != B:
+                raise ValueError(f"node_counts must have one entry per graph ({B}); got shape {tuple(counts.shape)}")
+            node_mask = (torch.arange(N, device=adj_view.device).unsqueeze(0) < counts.unsqueeze(1)).to(adj_view.dtype)
+            pair_mask = node_mask.unsqueeze(2) * node_mask.unsqueeze(1)  # (B, N, N)
+            self.all_adj = {rk: adj * pair_mask for rk, adj in self.all_adj.items()}
+            self.all_feat_onehot = self.all_feat_onehot * node_mask.unsqueeze(-1)
+            self.all_features = self.all_features * node_mask.unsqueeze(-1).to(self.all_features.dtype)
+            if self.all_edge is not None:
+                self.all_edge = [edge * pair_mask.unsqueeze(1) for edge in self.all_edge]
+            self.node_mask = node_mask
+
         edge_shapes = (
             "[" + ", ".join(str(tuple(edge.shape)) for edge in self.all_edge) + "]"
             if self.all_edge else "None"
@@ -2646,6 +2687,7 @@ class ReconstructedDataWrapper:
             f" temp={self.prob_temperature:.3f}"
             f" node_onehot={tuple(self.all_feat_onehot.shape)}"
             f" edge={edge_shapes}"
+            f" padded_nodes={'masked' if self.node_mask is not None else 'counted'}"
         )
 
     def _harden_node_assignments(

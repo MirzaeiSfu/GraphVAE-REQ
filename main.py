@@ -1347,6 +1347,25 @@ parser.add_argument(
     )
 )
 parser.add_argument(
+    '--motif_mask_padded_nodes',
+    type=str2bool,
+    default=True,
+    help=(
+        'Exclude padded nodes when counting motifs on the reconstructed graphs during training (default: true). '
+        'The paper runs counted them (false): padded positions then add small edge and full feature '
+        'probabilities to the generated counts, while the real graphs have zeros there.'
+    )
+)
+parser.add_argument(
+    '--motif_loss_only',
+    type=str2bool,
+    default=False,
+    help=(
+        'Debugging: train with the weighted motif loss only (no reconstruction, KL or feature losses) and log the '
+        'motif-loss gradient on real versus padded positions of the adjacency and node-feature logits.'
+    )
+)
+parser.add_argument(
     '--rule_prune_score',
     choices=['original', 'no_local_mult'],
     default='original',
@@ -3229,6 +3248,7 @@ if use_motif_loss:
         edge_onehot_info=edge_onehot_info,
         edge_feature_info_mapping=motif_counter.feature_info_mapping,
         device=device,
+        node_counts=dataa['num_nodes'] if args.motif_mask_padded_nodes else None,
     )
 
     # `_CP_smoothed` contains the complete Cartesian value inventory but does
@@ -3780,6 +3800,7 @@ for epoch in range(start_epoch, epoch_number):
                     use_soft_adj=True,
                     prob_temperature=current_motif_temperature,
                     device=device,
+                    node_counts=true_node_num if args.motif_mask_padded_nodes else None,
                 )
                 (
                     current_recon_full_matrices,
@@ -3905,6 +3926,7 @@ for epoch in range(start_epoch, epoch_number):
                         use_soft_adj=False,
                         prob_temperature=motif_temperature,
                         device=device,
+                        node_counts=true_node_num if args.motif_mask_padded_nodes else None,
                     )
                     hard_recon_counts = motif_counter.count_batch(
                         hard_recon_wrapper,
@@ -3942,6 +3964,25 @@ for epoch in range(start_epoch, epoch_number):
             alpha_node_feat * node_feat_loss +\
             alpha_edge_feat * edge_feat_loss+\
             weighted_motif_loss_term
+        if args.motif_loss_only:
+            loss = weighted_motif_loss_term
+            if use_motif_loss and weighted_motif_loss_term.requires_grad:
+                # Gradient of the motif loss on real vs padded positions of the decoder outputs.
+                grad_targets = [reconstructed_adj_logit] + ([node_feat_logits] if node_feat_logits is not None else [])
+                grads = torch.autograd.grad(weighted_motif_loss_term, grad_targets, retain_graph=True, allow_unused=True)
+                counts_t = torch.as_tensor(true_node_num, device=reconstructed_adj_logit.device).long()
+                N_g = reconstructed_adj_logit.shape[-1]
+                node_m = (torch.arange(N_g, device=counts_t.device).unsqueeze(0) < counts_t.unsqueeze(1)).float()
+                pair_m = node_m.unsqueeze(2) * node_m.unsqueeze(1)
+                g_adj = grads[0].reshape(pair_m.shape) if grads[0] is not None else torch.zeros_like(pair_m)
+                msg = (f"[MotifGrad] epoch={epoch + 1} motif_loss={weighted_motif_loss_term.item():.6f} "
+                       f"adj_grad_real_norm={(g_adj * pair_m).norm().item():.3e} "
+                       f"adj_grad_padded_maxabs={(g_adj * (1 - pair_m)).abs().max().item():.3e}")
+                if len(grads) > 1 and grads[1] is not None:
+                    g_node = grads[1].reshape(node_m.shape[0], node_m.shape[1], -1)
+                    msg += (f" node_grad_real_norm={(g_node * node_m.unsqueeze(-1)).norm().item():.3e} "
+                            f"node_grad_padded_maxabs={(g_node * (1 - node_m).unsqueeze(-1)).abs().max().item():.3e}")
+                print(msg, flush=True)
 
         hard_exact_match_count = int(hard_motif_exact_zero_per_graph.sum().item())
         hard_exact_match_total = int(hard_motif_exact_zero_per_graph.numel())

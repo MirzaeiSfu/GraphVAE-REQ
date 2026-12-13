@@ -286,6 +286,9 @@ def _cache_split(cache: dict, split: str) -> tuple[list, list, list | None]:
         node_values = getattr(fallback_dataset, "list_node_onehot", None)
     if edge_values is None and fallback_dataset is not None:
         edge_values = getattr(fallback_dataset, "list_edge_onehot", None)
+    # Datasets without edge attributes (e.g. PTC) store one None per graph: treat that as no edge attributes.
+    if edge_values is not None and all(value is None for value in edge_values):
+        edge_values = None
     if node_values is None:
         raise ValueError(
             f"The cached {split} split has no node attributes. "

@@ -44,6 +44,7 @@ model: GraphVAE
 motif_batch_size: '128'
 motif_cache_dir: /home/mirzaei/proteins_full_matrix_motif003_20260910/motif_cache
 motif_cp_table_source: cp_smoothed
+motif_mask_padded_nodes: false   # paper runs counted padded nodes; true = exclude them (fixed)
 motif_loss: true
 motif_loss_mode: calibrated_gaussian
 motif_output_mode: full_matrix
