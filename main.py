@@ -1581,6 +1581,13 @@ parser.add_argument(
     help='Save a model state_dict every N epochs; set to 0 to disable periodic epoch checkpoints.'
 )
 parser.add_argument(
+    '--final_epoch_validation',
+    default='every_batch',
+    choices=['every_batch', 'last_batch'],
+    help="In the last epoch, run the validation evaluation after every batch (every_batch, as in the paper runs) "
+         "or only after the epoch's last batch (last_batch; for datasets with many batches per epoch, e.g. QM9).",
+)
+parser.add_argument(
     '--resume_from_latest_checkpoint',
     default=False,
     type=str2bool,
@@ -3638,6 +3645,7 @@ if load_model == True:  # I used this in line code to load a model #TODO: fix it
 #region Training loop
 epoch = start_epoch - 1
 batch = 0
+batches_per_epoch = max(int(len(list_graphs.list_adjs) / train_batch_size), 1)
 for epoch in range(start_epoch, epoch_number):
 
     if not tiny_overfit:
@@ -3650,6 +3658,10 @@ for epoch in range(start_epoch, epoch_number):
     ):
         from_ = iter
         to_ = train_batch_size * (batch + 1)
+        # Last epoch: validate after every batch, or only after its last batch (--final_epoch_validation).
+        final_epoch_validation_step = (epoch_number == epoch + 1) and (
+            args.final_epoch_validation == 'every_batch' or batch == batches_per_epoch - 1
+        )
         # for iter in range(0, len(list_graphs.list_adjs), train_batch_size):
         #     from_ = iter
         #     to_= train_batch_size*(batch+1) if train_batch_size*(batch+2)<len(list_graphs.list_adjs) else len(list_graphs.list_adjs)
@@ -3801,6 +3813,7 @@ for epoch in range(start_epoch, epoch_number):
                     prob_temperature=current_motif_temperature,
                     device=device,
                     node_counts=true_node_num if args.motif_mask_padded_nodes else None,
+                    adj_is_logits=True,
                 )
                 (
                     current_recon_full_matrices,
@@ -3927,6 +3940,7 @@ for epoch in range(start_epoch, epoch_number):
                         prob_temperature=motif_temperature,
                         device=device,
                         node_counts=true_node_num if args.motif_mask_padded_nodes else None,
+                        adj_is_logits=True,
                     )
                     hard_recon_counts = motif_counter.count_batch(
                         hard_recon_wrapper,
@@ -3940,7 +3954,7 @@ for epoch in range(start_epoch, epoch_number):
                     )
 
                     should_report_hard_sweep = (tiny_overfit and (step % 10 == 0)) or \
-                        ((step + 1) % visulizer_step == 0) or (epoch_number == epoch + 1)
+                        ((step + 1) % visulizer_step == 0) or final_epoch_validation_step
                     if should_report_hard_sweep:
                         hard_threshold_sweep_summary = summarize_hard_motif_threshold_sweep(
                             observed_counts=observed_motif_counts,
@@ -3991,7 +4005,7 @@ for epoch in range(start_epoch, epoch_number):
             tiny_overfit
             and motif_training_uses_only_total_counts
             and hard_exact_match_total == 1
-            and ((step + 1) % visulizer_step == 0 or (epoch_number == epoch + 1))
+            and ((step + 1) % visulizer_step == 0 or final_epoch_validation_step)
         )
         if should_report_detailed_hard_counts and use_motif_loss:
             detailed_hard_motif_counts = summarize_single_graph_motif_counts(
@@ -4042,7 +4056,7 @@ for epoch in range(start_epoch, epoch_number):
         # torch.nn.utils.clip_grad_norm(model.parameters(),  1.0044e-05)
         optimizer.step()
 
-        if (step + 1) % visulizer_step == 0 or epoch_number == epoch + 1:
+        if (step + 1) % visulizer_step == 0 or final_epoch_validation_step:
             model.eval()
             if not tiny_overfit:
                 pltr.redraw()

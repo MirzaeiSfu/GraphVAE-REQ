@@ -754,6 +754,7 @@ def count_generated_graphs(
                     use_soft_adj=use_soft,
                     prob_temperature=1.0,
                     device=str(device),
+                    adj_is_logits=False,
                 )
                 # ReconstructedDataWrapper accepts this mapping separately, but the
                 # motif counter consumes the mapping exposed by get_batch().

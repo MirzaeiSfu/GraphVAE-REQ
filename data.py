@@ -2544,8 +2544,13 @@ class ReconstructedDataWrapper:
         prob_temperature: float = 1.0,
         device: str = 'cuda',
         node_counts=None,
+        adj_is_logits=None,
     ):
-        """node_counts: optional true number of nodes per graph (length B). Graphs are padded to N_max with the
+        """adj_is_logits: True if reconstructed_adj holds logits (sigmoid is applied), False if it already holds
+        probabilities. None keeps the old behaviour of guessing from the value range, which counts on raw logits if
+        every logit happens to lie in [-0.01, 1.01]; callers should say which they pass.
+
+        node_counts: optional true number of nodes per graph (length B). Graphs are padded to N_max with the
         real nodes first, as in the training data. When given, every padded position gets zero edge, node-feature
         and edge-feature probability, so padded nodes contribute nothing to motif counts (as in the real graphs)."""
         self.device = device
@@ -2567,9 +2572,12 @@ class ReconstructedDataWrapper:
         self.N_max = N
 
 
-        adj_min = adj.detach().min().item()
-        adj_max = adj.detach().max().item()
-        is_logit = (adj_min < -0.01) or (adj_max > 1.01)
+        if adj_is_logits is None:
+            adj_min = adj.detach().min().item()
+            adj_max = adj.detach().max().item()
+            is_logit = (adj_min < -0.01) or (adj_max > 1.01)
+        else:
+            is_logit = bool(adj_is_logits)
 
         if is_logit:
             # Apply a temperature-scaled sigmoid so motif counting stays soft

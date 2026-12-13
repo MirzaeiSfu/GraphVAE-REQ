@@ -208,6 +208,7 @@ def main() -> None:
             use_soft_adj=True,
             prob_temperature=1.0,
             device=str(device),
+            adj_is_logits=True,
         )
         predicted_counts = motif_counter.count_batch(reconstructed, batch_size=1)
         return compute_motif_loss(
