@@ -183,7 +183,12 @@ def item_to_graph(item) -> nx.Graph:
         else:
             graph = nx.from_scipy_sparse_matrix(item)
     else:
-        graph = nx.from_numpy_array(np.asarray(item))
+        array = np.asarray(item)
+        if array.dtype == object:
+            # np.save stacks equal-sized adjacencies into one object ndarray,
+            # so each item arrives as a 2-D object array.
+            array = array.astype(np.float64)
+        graph = nx.from_numpy_array(array)
 
     graph.remove_edges_from(nx.selfloop_edges(graph))
     graph.remove_nodes_from(list(nx.isolates(graph)))

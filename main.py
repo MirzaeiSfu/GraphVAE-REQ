@@ -896,7 +896,7 @@ parser.add_argument(
     '--dataset',
     dest="dataset",
     default="TRIANGULAR_GRID",
-    help="possible choices include AIDS, ENZYMES, MUTAG, PTC, PROTEINS, QM9, ogbg-molbbbp, GRID, TRIANGULAR_GRID, and LOBSTER"
+    help="possible choices include AIDS, ENZYMES, MUTAG, PTC, IMDB_HETERO, PROTEINS, QM9, ogbg-molbbbp, GRID, TRIANGULAR_GRID, and LOBSTER"
 )
 parser.add_argument(
     '-f',
@@ -2049,6 +2049,11 @@ if model_name == "KernelAugmentedWithTotalNumberOfTriangles" or model_name == "G
     elif dataset == "PTC":
         step_num = 5
         alpha = [1, 1, 1, 1, 1, 1, 1, 1, 2, 1]
+    elif dataset == "IMDB_HETERO":
+        # Same kernel schedule as PTC (similar graph sizes, one categorical
+        # node feature, no edge features).
+        step_num = 5
+        alpha = [1, 1, 1, 1, 1, 1, 1, 1, 2, 1]
     elif dataset =="MUTAG":
         step_num = 5
         alpha = [1, 1, 1, 1, 1, 1, 1, 1, 4, 60]
@@ -2919,7 +2924,7 @@ dataset_cache_metadata = build_dataset_cache_metadata(
             if dataset.upper() in {"AIDS", "ENZYMES", "ENZYMEZ"}
             else (
                 "gin-node-label-v2"
-                if dataset.upper() in {"MUTAG", "PTC", "AIDS"}
+                if dataset.upper() in {"MUTAG", "PTC", "AIDS", "IMDB_HETERO"}
                 else "default"
             )
         )
@@ -3037,7 +3042,7 @@ else:
         # so held-out feature tensors always fit without changing legacy runs.
         max_size = (
             max(int(adjacency.shape[0]) for adjacency in list_adj)
-            if dataset.upper() in {"MUTAG", "PTC", "AIDS"}
+            if dataset.upper() in {"MUTAG", "PTC", "AIDS", "IMDB_HETERO"}
             else None
         )
         # list_label = None

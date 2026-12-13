@@ -48,6 +48,7 @@ DATASET_SCRIPTS = {
     "ENZYMES": SCRIPT_DIR / "to_db_enzymes.py",
     "MUTAG": SCRIPT_DIR / "to_db_mutag.py",
     "PTC": SCRIPT_DIR / "to_db_ptc.py",
+    "IMDB_HETERO": SCRIPT_DIR / "to_db_imdb_hetero.py",
     # Common misspelling retained as a convenience alias.
     "ENZYMEZ": SCRIPT_DIR / "to_db_enzymes.py",
     "QM9": SCRIPT_DIR / "to_db_qm9.py",
@@ -83,6 +84,7 @@ DATASET_FAMILY = {
     "ENZYMEZ": "ENZYMES",
     "MUTAG": "MUTAG",
     "PTC": "PTC",
+    "IMDB_HETERO": "IMDB_HETERO",
     "QM9": "QM9",
     "OGBG-MOLBBBP": "OGBG-MOLBBBP",
     "OGBG_MOLBBBP": "OGBG-MOLBBBP",

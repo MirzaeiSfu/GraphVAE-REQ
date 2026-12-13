@@ -1049,6 +1049,31 @@ def list_graph_loader(
               node_feature.view(-1, 1).cpu().numpy().astype(np.int64)
           )
           list_edge_feature.append(None)
+  elif graph_type == "IMDB_HETERO":
+      # Ego graphs (radius 3) around IMDB movies rated >= 7.5, built by
+      # IMDB_HETERO_20261213/scripts/build_imdb_hetero.py.  Node types:
+      # 0 Movie, 1 Director, 2 Actor; stored 1-based like the GIN/FactorBase
+      # importers (factorbase_motif_pipeline/to_db_imdb_hetero.py).
+      import pickle as _pickle
+      import networkx as _nx
+      pkl_path = data_path("IMDB_HETERO", "IMDB_HETERO_graphs.pkl")
+      with open(pkl_path, "rb") as handle:
+          nx_graphs = _pickle.load(handle)
+      node_feature_info = {
+          0: {'feature_name': 'node_feature'}
+      }
+      edge_feature_info = None
+      for graph in nx_graphs:
+          order = sorted(graph.nodes())
+          list_adj.append(csr_matrix(_nx.to_numpy_array(graph, nodelist=order)))
+          list_x.append(None)
+          list_labels.append(0)
+          node_types = np.asarray(
+              [int(graph.nodes[node]["node_type"]) + 1 for node in order],
+              dtype=np.int64,
+          )
+          list_node_feature.append(node_types.reshape(-1, 1))
+          list_edge_feature.append(None)
   elif graph_type == "PROTEINS":
 #===================================start kiarash code
 
