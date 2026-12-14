@@ -2435,6 +2435,19 @@ def save_final_pyg_evaluation_collections(
         adjacency_threshold=adjacency_threshold,
         max_graphs=len(generated_graphs),
     )
+    if len(reference_graphs) < len(generated_graphs):
+        # Some held-out graphs can be empty after thresholding (e.g. one
+        # PROTEINS test graph) and are skipped above, leaving fewer reference
+        # than generated graphs.  The generated graphs are i.i.d. samples, so
+        # drop the surplus ones to keep the collections paired.
+        message = (
+            f"PyG export: {len(generated_graphs)} generated vs "
+            f"{len(reference_graphs)} non-empty reference graphs; keeping the "
+            f"first {len(reference_graphs)} generated graphs."
+        )
+        print(message)
+        logging.warning(message)
+        generated_graphs = list(generated_graphs)[: len(reference_graphs)]
     if len(reference_graphs) != len(generated_graphs):
         raise ValueError(
             "The PyG export requires equally sized generated and reference "
