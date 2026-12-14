@@ -4280,7 +4280,9 @@ import json
 
 file_name = graph_save_path + "_" + encoder_type + "_" + decoder_type + "_" + dataset + "_" + task + "_" + model_name + "_elbo_loss.txt"
 
-if not tiny_overfit:
+# A run resumed from its final checkpoint records no new losses; keep the
+# history written by the original run instead of overwriting it with [].
+if not tiny_overfit and len(pltr.values_train[-1]) > 0:
     with open(file_name, "w") as fp:
         json.dump(list(np.array(pltr.values_train[-2]) + np.array(pltr.values_train[-1])), fp)
 

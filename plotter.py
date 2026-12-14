@@ -192,6 +192,10 @@ class Plotter(object):
         Args:
             filepath: The path to the file, e.g. "/tmp/last_plot.png".
         """
+        if self.fig is None:
+            # Nothing was plotted, e.g. a run resumed from its final
+            # checkpoint that goes straight to the final evaluation.
+            return
         self.fig.savefig(filepath, bbox_inches="tight")
 
     def _initialize_plot(self):
