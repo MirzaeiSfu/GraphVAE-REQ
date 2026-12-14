@@ -156,7 +156,7 @@ def build_dataset_cache_metadata(config: dict) -> dict:
             f"tu-quantile{int(config.get('tu_attribute_bins', 8))}"
             f"-max{config.get('tu_max_nodes') or 'all'}"
         )
-    elif dataset_upper in {"MUTAG", "PTC"}:
+    elif dataset_upper in {"MUTAG", "PTC", "IMDB_HETERO"}:
         feature_schema = "gin-node-label-v2"
     else:
         feature_schema = "default"

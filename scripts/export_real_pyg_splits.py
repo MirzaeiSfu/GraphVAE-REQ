@@ -70,7 +70,7 @@ def base_feature_schema(
             f"tu-quantile{int(tu_attribute_bins)}-"
             f"max{tu_max_nodes or 'all'}"
         )
-    if dataset in {"MUTAG", "PTC"}:
+    if dataset in {"MUTAG", "PTC", "IMDB_HETERO"}:
         return "gin-node-label-v2"
     return "default"
 
