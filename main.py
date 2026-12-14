@@ -61,6 +61,7 @@ from motif_counting.motif_loss_utils import (
     compute_hard_motif_metrics,
     get_motif_temperature,
     get_reconstructed_adj_probs,
+    set_motif_sigma_detach,
     summarize_hard_motif_threshold_sweep,
     summarize_single_graph_motif_counts,
 )
@@ -1227,6 +1228,16 @@ parser.add_argument(
     )
 )
 parser.add_argument(
+    '--motif_sigma_detach',
+    type=str2bool,
+    default=False,
+    help=(
+        'Treat the minibatch-calibrated sigma of the calibrated_gaussian motif '
+        'loss as a constant (no gradient through sigma). Default false keeps '
+        'the original behaviour. The GraphVAE-MM kernel loss is not affected.'
+    )
+)
+parser.add_argument(
     '--non_literal_motif_loss_mode',
     type=str,
     default=None,
@@ -1760,6 +1771,8 @@ use_motif_loss = args.motif_loss
 motif_output_mode = canonicalize_motif_output_mode(args.motif_output_mode)
 args.motif_output_mode = motif_output_mode
 motif_loss_mode = args.motif_loss_mode
+set_motif_sigma_detach(args.motif_sigma_detach)
+print(f"[MotifLoss] calibrated Gaussian sigma detached: {bool(args.motif_sigma_detach)}")
 non_literal_motif_output_mode = canonicalize_motif_output_mode(
     args.non_literal_motif_output_mode or motif_output_mode
 )

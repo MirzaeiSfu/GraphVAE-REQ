@@ -30,6 +30,24 @@ def _softclip_min(tensor, minimum):
     return minimum + F.softplus(tensor - minimum)
 
 
+# Whether the minibatch-calibrated sigma of the Gaussian motif NLL is treated
+# as a constant (no gradient through sigma).  Without the softclip floor this
+# makes no difference (sigma = RMSE minimises the NLL, so dL/dsigma = 0), but
+# near the floor (RMSE ~ e^-6) the two gradients differ substantially.
+# Default False reproduces all earlier runs; main.py sets it from
+# --motif_sigma_detach.
+_DETACH_MOTIF_SIGMA = False
+
+
+def set_motif_sigma_detach(enabled):
+    global _DETACH_MOTIF_SIGMA
+    _DETACH_MOTIF_SIGMA = bool(enabled)
+
+
+def get_motif_sigma_detach():
+    return _DETACH_MOTIF_SIGMA
+
+
 def compute_calibrated_gaussian_motif_loss(
     observed_counts,
     predicted_counts,
@@ -69,8 +87,12 @@ def compute_calibrated_gaussian_motif_statistic_loss(
     min_log_sigma=-6.0,
     eps=1e-12,
     reduction="mean",
+    detach_sigma=None,
 ):
     """Compute one calibrated Gaussian loss per motif statistic.
+
+    ``detach_sigma`` (default: the module setting, see
+    ``set_motif_sigma_detach``) stops gradients through the calibrated sigma.
 
     Inputs have shape ``(B, M, ...)``.  Each motif ``M`` receives one sigma,
     estimated from its minibatch RMSE across every valid trailing entry.  A
@@ -150,6 +172,10 @@ def compute_calibrated_gaussian_motif_statistic_loss(
     mse_by_motif = squared_error_sum / valid_entry_count
     rmse_by_motif = mse_by_motif.clamp_min(float(eps) ** 2).sqrt()
     log_sigma = _softclip_min(torch.log(rmse_by_motif), float(min_log_sigma))
+    if detach_sigma is None:
+        detach_sigma = _DETACH_MOTIF_SIGMA
+    if detach_sigma:
+        log_sigma = log_sigma.detach()
 
     per_motif_loss = (
         0.5
