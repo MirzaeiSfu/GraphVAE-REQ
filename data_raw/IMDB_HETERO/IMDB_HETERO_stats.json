@@ -1,0 +1,57 @@
+{
+  "name": "IMDB_HETERO",
+  "source": {
+    "file": "movie_metadata.csv",
+    "sha256": "74e4a9af314eea255147a6d48a5678ad7d0be3cb8ba3fdb819ef6edddb36e2ca",
+    "rows": 5043,
+    "unique_movies": 4919
+  },
+  "settings": {
+    "imdb_score_min": 7.5,
+    "ego_radius": 3,
+    "min_nodes": 10,
+    "max_nodes": 100,
+    "center": "Movie",
+    "actors_per_movie": 3
+  },
+  "big_graph": {
+    "movies": 860,
+    "nodes": 3168,
+    "edges": 3363,
+    "nodes_by_type": {
+      "Movie": 860,
+      "Director": 495,
+      "Actor": 1813
+    },
+    "connected_components": 198
+  },
+  "dataset": {
+    "graphs": 574,
+    "nodes": {
+      "mean": 34.1,
+      "median": 25.5,
+      "min": 11,
+      "max": 99
+    },
+    "edges": {
+      "mean": 35.41,
+      "min": 11,
+      "max": 112
+    },
+    "node_types": {
+      "Movie": 5103,
+      "Director": 3311,
+      "Actor": 11160
+    },
+    "edge_types": {
+      "Movie-Director": 5014,
+      "Movie-Actor": 15309
+    },
+    "all_connected": true,
+    "all_bipartite_movie_vs_person": true,
+    "wl_unique_graphs": 376,
+    "largest_wl_duplicate_group": 19,
+    "graphs_per_node_mean": 8.89,
+    "graphs_per_node_max": 110
+  }
+}
