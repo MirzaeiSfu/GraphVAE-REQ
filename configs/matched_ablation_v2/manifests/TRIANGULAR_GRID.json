@@ -1,0 +1,107 @@
+{
+  "active_combinations": 4,
+  "active_groups": [
+    {
+      "edge_count_weight": 0.0,
+      "loss_mode": "calibrated_gaussian",
+      "motif_count": 4,
+      "name": "non_literal",
+      "output_mode": "full_matrix",
+      "weight": 0.1
+    }
+  ],
+  "database_name": "triangular_grid_V2_undir_multi_linkcorr",
+  "full_combinations": 6,
+  "motif_cp_table_source": "cp_smoothed",
+  "pruned_combinations": 4,
+  "rule_count": 2,
+  "rule_prune": true,
+  "schema_version": "graphvae-motif-selection-v1",
+  "selected_rules": [
+    {
+      "rule": [
+        "edges(nodes0,nodes1)",
+        "edges(nodes1,nodes2)"
+      ],
+      "rule_index": 0,
+      "rule_source": "factorbase",
+      "value_columns": [
+        "MULT",
+        "edges(nodes0,nodes1)",
+        "edges(nodes1,nodes2)",
+        "ParentSum",
+        "local_mult",
+        "CP",
+        "likelihood",
+        "prior"
+      ],
+      "values": [
+        {
+          "training_value_index": 0,
+          "value_row": [
+            "372351",
+            "T",
+            "T",
+            13335000.0,
+            382074.0,
+            0.028651968503937007,
+            null,
+            0.000412
+          ]
+        },
+        {
+          "training_value_index": 1,
+          "value_row": [
+            "862987651",
+            "T",
+            "F",
+            634934942.0,
+            12952926.0,
+            0.020400398754554603,
+            null,
+            0.000412
+          ]
+        }
+      ]
+    },
+    {
+      "rule": [
+        "edges(nodes1,nodes2)"
+      ],
+      "rule_index": 1,
+      "rule_source": "factorbase",
+      "value_columns": [
+        "edges(nodes1,nodes2)",
+        "CP",
+        "MULT",
+        "local_mult",
+        "likelihood",
+        "prior"
+      ],
+      "values": [
+        {
+          "training_value_index": 0,
+          "value_row": [
+            "F",
+            0.9794298671849693,
+            "163772551",
+            3023500.0,
+            -67486.11,
+            0.999588
+          ]
+        },
+        {
+          "training_value_index": 1,
+          "value_row": [
+            "T",
+            0.020570132815030773,
+            "67451",
+            63500.0,
+            -525738.19,
+            0.000412
+          ]
+        }
+      ]
+    }
+  ]
+}

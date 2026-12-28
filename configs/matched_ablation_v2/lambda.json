@@ -1,0 +1,17 @@
+{
+  "GRID": 0.0022,
+  "TRIANGULAR_GRID": 0.014,
+  "LOBSTER": 0.00015,
+  "PTC": 4.7e-05,
+  "PROTEINS": 0.0042,
+  "IMDB_HETERO": 4.9e-05,
+  "_how": "lambda = 0.1 x median(||grad base loss|| / ||grad rule loss at unit weight||) over the 20 probes at optimizer steps 100, 105, ..., 195 of configs/matched_ablation_v2/<DATASET>/probe/seed_0.yaml (rule loss left out of the optimized loss), 2 significant digits; Solar 2026-12-28, motif_probe.json in /home/mirzaei/MATCHED_V2_20261228/probe/<DATASET>/seed_0",
+  "_median_ratio": {
+    "GRID": 0.021721,
+    "TRIANGULAR_GRID": 0.143318,
+    "LOBSTER": 0.001471,
+    "PTC": 0.000474,
+    "PROTEINS": 0.041828,
+    "IMDB_HETERO": 0.000493
+  }
+}

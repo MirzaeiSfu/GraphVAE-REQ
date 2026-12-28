@@ -1,7 +1,7 @@
 """Tests for the theory-consistent rule-loss options.
 
 --motif_self_loops, --motif_exclude_diagonal, --motif_sigma_mode fixed,
---motif_selection_manifest and the pos_weight guard.
+--motif_selection_manifest, the pos_weight guard, and the matched v2 configs.
 
 The ``slow`` tests need real rule caches. They read a JSON file named by the
 environment variable GVR_THEORY_CASES:
@@ -14,11 +14,13 @@ and are skipped without it. ``dataset_cache`` (the dataset pickle written by
 main.py) is needed only by the Proposition 2 enumeration.
 """
 
+import hashlib
 import itertools
 import json
 import math
 import os
 import pickle
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -48,6 +50,7 @@ from motif_counting.motif_selection_manifest import (
 )
 
 REPO = Path(__file__).resolve().parent.parent
+V2_ROOT = REPO / "configs" / "matched_ablation_v2"
 
 
 def _square_and_column_mask(num_square, num_column, n):
@@ -381,6 +384,63 @@ def test_pos_weight_guard():
         require_pos_weight_at_least_one(pos_weight(dense), step=3)
     with pytest.raises(ValueError):
         require_pos_weight_at_least_one(float("nan"))
+
+
+# ---------------------------------------------------------------------------
+# Matched v2 configs
+# ---------------------------------------------------------------------------
+GENERATOR = REPO / "scripts" / "make_matched_ablation_v2_configs.py"
+
+
+def _generator(*args, cwd=REPO):
+    return subprocess.run([sys.executable, str(GENERATOR), *map(str, args)], cwd=cwd, capture_output=True, text=True)
+
+
+@pytest.mark.unit
+@pytest.mark.skipif(not V2_ROOT.is_dir(), reason="configs/matched_ablation_v2 not generated")
+def test_v2_configs_in_the_repository_pass_the_check():
+    # passes both while lambda.json is pending (baselines, probes, manifests) and once the rule arms exist
+    result = _generator("--check")
+    assert result.returncode == 0, result.stdout + result.stderr
+    for line in (V2_ROOT / "manifests" / "SHA256SUMS").read_text().splitlines():
+        digest, name = line.split()
+        assert hashlib.sha256((V2_ROOT / "manifests" / name).read_bytes()).hexdigest() == digest
+
+
+@pytest.mark.unit
+def test_v2_generator_pairs_and_lambda_validation(tmp_path):
+    lambdas = {"GRID": 0.01, "TRIANGULAR_GRID": 0.02, "LOBSTER": 0.03, "PTC": 0.04, "PROTEINS": 0.05,
+               "IMDB_HETERO": 0.06}
+    lambda_file = tmp_path / "lambda.json"
+    out = tmp_path / "v2"
+    # pending state: baselines and probes only, and the check passes
+    pending = _generator("--out_root", out, "--lambda_file", tmp_path / "absent.json")
+    assert pending.returncode == 0, pending.stdout + pending.stderr
+    assert not (out / "PTC" / "graphvae_rg").exists()
+    # complete state: every pair differs only in the allowed keys, with the lambda of the file
+    lambda_file.write_text(json.dumps(lambdas))
+    complete = _generator("--out_root", out, "--lambda_file", lambda_file)
+    assert complete.returncode == 0, complete.stdout + complete.stderr
+    text = (out / "PTC" / "graphvae_rg" / "seed_1.yaml").read_bytes()
+    assert b"\r\n" not in text and b"alpha_motif_loss: 0.04\n" in text
+    # rule arms present but the lambda file missing: the check refuses instead of skipping them
+    assert _generator("--check", "--out_root", out, "--lambda_file", tmp_path / "absent.json").returncode != 0
+    # a rule arm whose rule loss is switched off fails the check
+    rg_config = out / "GRID" / "graphvae_rg" / "seed_0.yaml"
+    original = rg_config.read_bytes()
+    rg_config.write_bytes(original.replace(b"motif_loss: true", b"motif_loss: false"))
+    assert _generator("--check", "--out_root", out, "--lambda_file", lambda_file).returncode != 0
+    rg_config.write_bytes(original)
+    assert _generator("--check", "--out_root", out, "--lambda_file", lambda_file).returncode == 0
+    # a pair that differs in another key fails the check
+    config = out / "GRID" / "graphvae" / "seed_2.yaml"
+    config.write_bytes(config.read_bytes().replace(b"lr: 0.0003", b"lr: 0.001"))
+    tampered = _generator("--check", "--out_root", out, "--lambda_file", lambda_file)
+    assert tampered.returncode != 0
+    # nonfinite or nonpositive lambdas are rejected
+    for bad in (float("nan"), float("inf"), 0.0, -1.0):
+        lambda_file.write_text(json.dumps({**lambdas, "GRID": bad}))
+        assert _generator("--out_root", tmp_path / "bad", "--lambda_file", lambda_file).returncode != 0
 
 
 # ---------------------------------------------------------------------------

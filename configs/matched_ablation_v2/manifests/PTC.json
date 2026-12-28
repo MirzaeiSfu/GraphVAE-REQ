@@ -1,0 +1,2828 @@
+{
+  "active_combinations": 182,
+  "active_groups": [
+    {
+      "edge_count_weight": 0.0,
+      "loss_mode": "calibrated_gaussian",
+      "motif_count": 182,
+      "name": "non_literal",
+      "output_mode": "full_matrix",
+      "weight": 0.1
+    }
+  ],
+  "database_name": "ptc_multi",
+  "full_combinations": 6899,
+  "motif_cp_table_source": "cp_smoothed",
+  "pruned_combinations": 182,
+  "rule_count": 5,
+  "rule_prune": true,
+  "schema_version": "graphvae-motif-selection-v1",
+  "selected_rules": [
+    {
+      "rule": [
+        "edges(nodes0,nodes1)"
+      ],
+      "rule_index": 0,
+      "rule_source": "factorbase",
+      "value_columns": [
+        "edges(nodes0,nodes1)",
+        "CP",
+        "MULT",
+        "local_mult",
+        "likelihood",
+        "prior"
+      ],
+      "values": [
+        {
+          "training_value_index": 0,
+          "value_row": [
+            "T",
+            1.0,
+            "17863",
+            38500.0,
+            0.0,
+            1.0
+          ]
+        }
+      ]
+    },
+    {
+      "rule": [
+        "edges(nodes1,nodes2)"
+      ],
+      "rule_index": 1,
+      "rule_source": "factorbase",
+      "value_columns": [
+        "edges(nodes1,nodes2)",
+        "CP",
+        "MULT",
+        "local_mult",
+        "likelihood",
+        "prior"
+      ],
+      "values": [
+        {
+          "training_value_index": 0,
+          "value_row": [
+            "T",
+            1.0,
+            "17863",
+            38500.0,
+            0.0,
+            1.0
+          ]
+        }
+      ]
+    },
+    {
+      "rule": [
+        "node_feature(nodes0)",
+        "edges(nodes0,nodes1)",
+        "edges(nodes1,nodes2)",
+        "node_feature(nodes1)",
+        "node_feature(nodes2)"
+      ],
+      "rule_index": 2,
+      "rule_source": "factorbase",
+      "value_columns": [
+        "MULT",
+        "node_feature(nodes0)",
+        "edges(nodes0,nodes1)",
+        "edges(nodes1,nodes2)",
+        "node_feature(nodes1)",
+        "node_feature(nodes2)",
+        "ParentSum",
+        "local_mult",
+        "CP",
+        "likelihood",
+        "prior"
+      ],
+      "values": [
+        {
+          "training_value_index": 0,
+          "value_row": [
+            "13019",
+            2,
+            "T",
+            "T",
+            2,
+            2,
+            28183.0,
+            19789.0,
+            0.7021608771245077,
+            null,
+            0.557236
+          ]
+        },
+        {
+          "training_value_index": 1,
+          "value_row": [
+            "6589",
+            3,
+            "T",
+            "T",
+            2,
+            3,
+            11098.0,
+            4563.0,
+            0.4111551630924491,
+            null,
+            0.285225
+          ]
+        },
+        {
+          "training_value_index": 2,
+          "value_row": [
+            "1",
+            3,
+            "T",
+            "T",
+            3,
+            3,
+            5384.0,
+            2692.0,
+            0.5,
+            null,
+            0.285225
+          ]
+        },
+        {
+          "training_value_index": 3,
+          "value_row": [
+            "1",
+            3,
+            "T",
+            "T",
+            3,
+            2,
+            4766.0,
+            2383.0,
+            0.5,
+            null,
+            0.285225
+          ]
+        },
+        {
+          "training_value_index": 4,
+          "value_row": [
+            "810",
+            4,
+            "T",
+            "T",
+            2,
+            4,
+            2022.0,
+            608.0,
+            0.3006923837784372,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 5,
+          "value_row": [
+            "1",
+            4,
+            "T",
+            "T",
+            4,
+            4,
+            1208.0,
+            476.0,
+            0.39403973509933776,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 6,
+          "value_row": [
+            "670",
+            5,
+            "T",
+            "T",
+            2,
+            5,
+            1612.0,
+            467.0,
+            0.28970223325062033,
+            null,
+            0.049902
+          ]
+        },
+        {
+          "training_value_index": 7,
+          "value_row": [
+            "1",
+            4,
+            "T",
+            "T",
+            4,
+            2,
+            1274.0,
+            466.0,
+            0.36577708006279436,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 8,
+          "value_row": [
+            "65",
+            5,
+            "T",
+            "T",
+            5,
+            5,
+            1063.0,
+            375.0,
+            0.3527751646284102,
+            null,
+            0.049902
+          ]
+        },
+        {
+          "training_value_index": 9,
+          "value_row": [
+            "61",
+            5,
+            "T",
+            "T",
+            5,
+            2,
+            1424.0,
+            412.0,
+            0.2893258426966292,
+            null,
+            0.049902
+          ]
+        },
+        {
+          "training_value_index": 10,
+          "value_row": [
+            "374",
+            1,
+            "T",
+            "T",
+            2,
+            1,
+            821.0,
+            254.0,
+            0.3093788063337393,
+            null,
+            0.020152
+          ]
+        },
+        {
+          "training_value_index": 11,
+          "value_row": [
+            "1",
+            1,
+            "T",
+            "T",
+            1,
+            1,
+            364.0,
+            182.0,
+            0.5,
+            null,
+            0.020152
+          ]
+        },
+        {
+          "training_value_index": 12,
+          "value_row": [
+            "1",
+            1,
+            "T",
+            "T",
+            1,
+            2,
+            364.0,
+            182.0,
+            0.5,
+            null,
+            0.020152
+          ]
+        },
+        {
+          "training_value_index": 13,
+          "value_row": [
+            "290",
+            5,
+            "T",
+            "T",
+            3,
+            5,
+            428.0,
+            214.0,
+            0.5,
+            null,
+            0.049902
+          ]
+        },
+        {
+          "training_value_index": 14,
+          "value_row": [
+            "266",
+            4,
+            "T",
+            "T",
+            6,
+            4,
+            359.0,
+            194.0,
+            0.5403899721448467,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 15,
+          "value_row": [
+            "9",
+            5,
+            "T",
+            "T",
+            5,
+            3,
+            854.0,
+            222.0,
+            0.25995316159250587,
+            null,
+            0.049902
+          ]
+        },
+        {
+          "training_value_index": 16,
+          "value_row": [
+            "209",
+            4,
+            "T",
+            "T",
+            8,
+            4,
+            200.0,
+            130.0,
+            0.65,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 17,
+          "value_row": [
+            "98",
+            6,
+            "T",
+            "T",
+            4,
+            6,
+            161.0,
+            72.0,
+            0.4472049689440994,
+            null,
+            0.010866
+          ]
+        },
+        {
+          "training_value_index": 18,
+          "value_row": [
+            "111",
+            6,
+            "T",
+            "T",
+            2,
+            6,
+            270.0,
+            80.0,
+            0.2962962962962963,
+            null,
+            0.010866
+          ]
+        },
+        {
+          "training_value_index": 19,
+          "value_row": [
+            "3",
+            6,
+            "T",
+            "T",
+            6,
+            6,
+            233.0,
+            70.0,
+            0.30042918454935624,
+            null,
+            0.010866
+          ]
+        },
+        {
+          "training_value_index": 20,
+          "value_row": [
+            "3",
+            6,
+            "T",
+            "T",
+            6,
+            2,
+            244.0,
+            68.0,
+            0.2786885245901639,
+            null,
+            0.010866
+          ]
+        },
+        {
+          "training_value_index": 21,
+          "value_row": [
+            "54",
+            7,
+            "T",
+            "T",
+            2,
+            7,
+            181.0,
+            48.0,
+            0.26519337016574585,
+            null,
+            0.003345
+          ]
+        },
+        {
+          "training_value_index": 22,
+          "value_row": [
+            "1",
+            6,
+            "T",
+            "T",
+            6,
+            4,
+            359.0,
+            72.0,
+            0.20055710306406685,
+            null,
+            0.010866
+          ]
+        },
+        {
+          "training_value_index": 23,
+          "value_row": [
+            "1",
+            7,
+            "T",
+            "T",
+            7,
+            2,
+            80.0,
+            40.0,
+            0.5,
+            null,
+            0.003345
+          ]
+        },
+        {
+          "training_value_index": 24,
+          "value_row": [
+            "1",
+            7,
+            "T",
+            "T",
+            7,
+            7,
+            80.0,
+            40.0,
+            0.5,
+            null,
+            0.003345
+          ]
+        },
+        {
+          "training_value_index": 25,
+          "value_row": [
+            "135",
+            4,
+            "T",
+            "T",
+            3,
+            4,
+            186.0,
+            93.0,
+            0.5,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 26,
+          "value_row": [
+            "65",
+            8,
+            "T",
+            "T",
+            4,
+            8,
+            112.0,
+            40.0,
+            0.35714285714285715,
+            null,
+            0.003366
+          ]
+        },
+        {
+          "training_value_index": 27,
+          "value_row": [
+            "504",
+            3,
+            "T",
+            "T",
+            5,
+            3,
+            854.0,
+            378.0,
+            0.4426229508196721,
+            null,
+            0.285225
+          ]
+        },
+        {
+          "training_value_index": 28,
+          "value_row": [
+            "1",
+            8,
+            "T",
+            "T",
+            8,
+            4,
+            200.0,
+            40.0,
+            0.2,
+            null,
+            0.003366
+          ]
+        },
+        {
+          "training_value_index": 29,
+          "value_row": [
+            "1",
+            4,
+            "T",
+            "T",
+            4,
+            3,
+            279.0,
+            93.0,
+            0.3333333333333333,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 30,
+          "value_row": [
+            "1",
+            4,
+            "T",
+            "T",
+            4,
+            6,
+            161.0,
+            72.0,
+            0.4472049689440994,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 31,
+          "value_row": [
+            "165",
+            4,
+            "T",
+            "T",
+            5,
+            4,
+            139.0,
+            68.0,
+            0.4892086330935252,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 32,
+          "value_row": [
+            "1",
+            9,
+            "T",
+            "T",
+            9,
+            9,
+            44.0,
+            22.0,
+            0.5,
+            null,
+            0.001205
+          ]
+        },
+        {
+          "training_value_index": 33,
+          "value_row": [
+            "1",
+            9,
+            "T",
+            "T",
+            9,
+            4,
+            42.0,
+            21.0,
+            0.5,
+            null,
+            0.001205
+          ]
+        },
+        {
+          "training_value_index": 34,
+          "value_row": [
+            "1",
+            6,
+            "T",
+            "T",
+            4,
+            4,
+            1208.0,
+            72.0,
+            0.059602649006622516,
+            null,
+            0.010866
+          ]
+        },
+        {
+          "training_value_index": 35,
+          "value_row": [
+            "102",
+            4,
+            "T",
+            "T",
+            6,
+            2,
+            244.0,
+            77.0,
+            0.3155737704918033,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 36,
+          "value_row": [
+            "1",
+            3,
+            "T",
+            "T",
+            3,
+            5,
+            428.0,
+            214.0,
+            0.5,
+            null,
+            0.285225
+          ]
+        },
+        {
+          "training_value_index": 37,
+          "value_row": [
+            "28",
+            9,
+            "T",
+            "T",
+            4,
+            9,
+            63.0,
+            21.0,
+            0.3333333333333333,
+            null,
+            0.001205
+          ]
+        },
+        {
+          "training_value_index": 38,
+          "value_row": [
+            "27",
+            13,
+            "T",
+            "T",
+            2,
+            13,
+            31.0,
+            17.0,
+            0.5483870967741935,
+            null,
+            0.000748
+          ]
+        },
+        {
+          "training_value_index": 39,
+          "value_row": [
+            "1",
+            4,
+            "T",
+            "T",
+            6,
+            6,
+            233.0,
+            72.0,
+            0.3090128755364807,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 40,
+          "value_row": [
+            "1",
+            8,
+            "T",
+            "T",
+            4,
+            4,
+            1208.0,
+            40.0,
+            0.033112582781456956,
+            null,
+            0.003366
+          ]
+        },
+        {
+          "training_value_index": 41,
+          "value_row": [
+            "1",
+            4,
+            "T",
+            "T",
+            8,
+            8,
+            72.0,
+            40.0,
+            0.5555555555555556,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 42,
+          "value_row": [
+            "87",
+            5,
+            "T",
+            "T",
+            4,
+            5,
+            75.0,
+            36.0,
+            0.48,
+            null,
+            0.049902
+          ]
+        },
+        {
+          "training_value_index": 43,
+          "value_row": [
+            "1",
+            4,
+            "T",
+            "T",
+            4,
+            5,
+            75.0,
+            36.0,
+            0.48,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 44,
+          "value_row": [
+            "22",
+            9,
+            "T",
+            "T",
+            4,
+            6,
+            161.0,
+            16.0,
+            0.09937888198757763,
+            null,
+            0.001205
+          ]
+        },
+        {
+          "training_value_index": 45,
+          "value_row": [
+            "4",
+            5,
+            "T",
+            "T",
+            5,
+            4,
+            139.0,
+            39.0,
+            0.2805755395683453,
+            null,
+            0.049902
+          ]
+        },
+        {
+          "training_value_index": 46,
+          "value_row": [
+            "1",
+            4,
+            "T",
+            "T",
+            4,
+            8,
+            112.0,
+            40.0,
+            0.35714285714285715,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 47,
+          "value_row": [
+            "53",
+            8,
+            "T",
+            "T",
+            4,
+            2,
+            1274.0,
+            32.0,
+            0.02511773940345369,
+            null,
+            0.003366
+          ]
+        },
+        {
+          "training_value_index": 48,
+          "value_row": [
+            "1",
+            8,
+            "T",
+            "T",
+            8,
+            8,
+            72.0,
+            15.0,
+            0.20833333333333334,
+            null,
+            0.003366
+          ]
+        },
+        {
+          "training_value_index": 49,
+          "value_row": [
+            "1",
+            9,
+            "T",
+            "T",
+            4,
+            4,
+            1208.0,
+            21.0,
+            0.0173841059602649,
+            null,
+            0.001205
+          ]
+        },
+        {
+          "training_value_index": 50,
+          "value_row": [
+            "27",
+            6,
+            "T",
+            "T",
+            8,
+            6,
+            50.0,
+            16.0,
+            0.32,
+            null,
+            0.010866
+          ]
+        },
+        {
+          "training_value_index": 51,
+          "value_row": [
+            "1",
+            3,
+            "T",
+            "T",
+            3,
+            4,
+            186.0,
+            93.0,
+            0.5,
+            null,
+            0.285225
+          ]
+        },
+        {
+          "training_value_index": 52,
+          "value_row": [
+            "22",
+            6,
+            "T",
+            "T",
+            4,
+            9,
+            63.0,
+            16.0,
+            0.25396825396825395,
+            null,
+            0.010866
+          ]
+        },
+        {
+          "training_value_index": 53,
+          "value_row": [
+            "17",
+            8,
+            "T",
+            "T",
+            6,
+            8,
+            24.0,
+            10.0,
+            0.4166666666666667,
+            null,
+            0.003366
+          ]
+        },
+        {
+          "training_value_index": 54,
+          "value_row": [
+            "36",
+            6,
+            "T",
+            "T",
+            8,
+            4,
+            200.0,
+            21.0,
+            0.105,
+            null,
+            0.010866
+          ]
+        },
+        {
+          "training_value_index": 55,
+          "value_row": [
+            "1",
+            13,
+            "T",
+            "T",
+            13,
+            13,
+            14.0,
+            7.0,
+            0.5,
+            null,
+            0.000748
+          ]
+        },
+        {
+          "training_value_index": 56,
+          "value_row": [
+            "1",
+            13,
+            "T",
+            "T",
+            13,
+            2,
+            14.0,
+            7.0,
+            0.5,
+            null,
+            0.000748
+          ]
+        },
+        {
+          "training_value_index": 57,
+          "value_row": [
+            "28",
+            4,
+            "T",
+            "T",
+            9,
+            4,
+            42.0,
+            21.0,
+            0.5,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 58,
+          "value_row": [
+            "1",
+            4,
+            "T",
+            "T",
+            9,
+            9,
+            44.0,
+            21.0,
+            0.4772727272727273,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 59,
+          "value_row": [
+            "1",
+            8,
+            "T",
+            "T",
+            8,
+            6,
+            50.0,
+            10.0,
+            0.2,
+            null,
+            0.003366
+          ]
+        },
+        {
+          "training_value_index": 60,
+          "value_row": [
+            "36",
+            4,
+            "T",
+            "T",
+            8,
+            6,
+            50.0,
+            21.0,
+            0.42,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 61,
+          "value_row": [
+            "1",
+            6,
+            "T",
+            "T",
+            6,
+            8,
+            24.0,
+            10.0,
+            0.4166666666666667,
+            null,
+            0.010866
+          ]
+        },
+        {
+          "training_value_index": 62,
+          "value_row": [
+            "1",
+            4,
+            "T",
+            "T",
+            4,
+            9,
+            63.0,
+            21.0,
+            0.3333333333333333,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 63,
+          "value_row": [
+            "1",
+            12,
+            "T",
+            "T",
+            12,
+            4,
+            12.0,
+            4.0,
+            0.3333333333333333,
+            null,
+            0.000166
+          ]
+        },
+        {
+          "training_value_index": 64,
+          "value_row": [
+            "5",
+            12,
+            "T",
+            "T",
+            4,
+            12,
+            12.0,
+            4.0,
+            0.3333333333333333,
+            null,
+            0.000166
+          ]
+        },
+        {
+          "training_value_index": 65,
+          "value_row": [
+            "22",
+            4,
+            "T",
+            "T",
+            6,
+            5,
+            40.0,
+            16.0,
+            0.4,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 66,
+          "value_row": [
+            "470",
+            2,
+            "T",
+            "T",
+            2,
+            1,
+            821.0,
+            485.0,
+            0.5907429963459196,
+            null,
+            0.557236
+          ]
+        },
+        {
+          "training_value_index": 67,
+          "value_row": [
+            "1",
+            6,
+            "T",
+            "T",
+            8,
+            8,
+            72.0,
+            10.0,
+            0.1388888888888889,
+            null,
+            0.010866
+          ]
+        },
+        {
+          "training_value_index": 68,
+          "value_row": [
+            "1",
+            8,
+            "T",
+            "T",
+            6,
+            6,
+            233.0,
+            10.0,
+            0.04291845493562232,
+            null,
+            0.003366
+          ]
+        },
+        {
+          "training_value_index": 69,
+          "value_row": [
+            "12",
+            6,
+            "T",
+            "T",
+            5,
+            6,
+            32.0,
+            8.0,
+            0.25,
+            null,
+            0.010866
+          ]
+        },
+        {
+          "training_value_index": 70,
+          "value_row": [
+            "1",
+            6,
+            "T",
+            "T",
+            6,
+            5,
+            40.0,
+            8.0,
+            0.2,
+            null,
+            0.010866
+          ]
+        },
+        {
+          "training_value_index": 71,
+          "value_row": [
+            "15",
+            5,
+            "T",
+            "T",
+            8,
+            5,
+            20.0,
+            10.0,
+            0.5,
+            null,
+            0.049902
+          ]
+        },
+        {
+          "training_value_index": 72,
+          "value_row": [
+            "42",
+            5,
+            "T",
+            "T",
+            2,
+            6,
+            270.0,
+            28.0,
+            0.1037037037037037,
+            null,
+            0.049902
+          ]
+        },
+        {
+          "training_value_index": 73,
+          "value_row": [
+            "9",
+            4,
+            "T",
+            "T",
+            12,
+            4,
+            12.0,
+            8.0,
+            0.6666666666666666,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 74,
+          "value_row": [
+            "7",
+            8,
+            "T",
+            "T",
+            5,
+            8,
+            16.0,
+            4.0,
+            0.25,
+            null,
+            0.003366
+          ]
+        },
+        {
+          "training_value_index": 75,
+          "value_row": [
+            "1",
+            11,
+            "T",
+            "T",
+            11,
+            6,
+            6.0,
+            2.0,
+            0.3333333333333333,
+            null,
+            8.3e-05
+          ]
+        },
+        {
+          "training_value_index": 76,
+          "value_row": [
+            "1",
+            17,
+            "T",
+            "T",
+            17,
+            6,
+            6.0,
+            2.0,
+            0.3333333333333333,
+            null,
+            8.3e-05
+          ]
+        },
+        {
+          "training_value_index": 77,
+          "value_row": [
+            "3",
+            11,
+            "T",
+            "T",
+            6,
+            11,
+            6.0,
+            2.0,
+            0.3333333333333333,
+            null,
+            8.3e-05
+          ]
+        },
+        {
+          "training_value_index": 78,
+          "value_row": [
+            "3",
+            17,
+            "T",
+            "T",
+            6,
+            17,
+            6.0,
+            2.0,
+            0.3333333333333333,
+            null,
+            8.3e-05
+          ]
+        },
+        {
+          "training_value_index": 79,
+          "value_row": [
+            "5",
+            6,
+            "T",
+            "T",
+            11,
+            6,
+            6.0,
+            4.0,
+            0.6666666666666666,
+            null,
+            0.010866
+          ]
+        },
+        {
+          "training_value_index": 80,
+          "value_row": [
+            "5",
+            6,
+            "T",
+            "T",
+            17,
+            6,
+            6.0,
+            4.0,
+            0.6666666666666666,
+            null,
+            0.010866
+          ]
+        },
+        {
+          "training_value_index": 81,
+          "value_row": [
+            "1",
+            8,
+            "T",
+            "T",
+            8,
+            5,
+            20.0,
+            4.0,
+            0.2,
+            null,
+            0.003366
+          ]
+        },
+        {
+          "training_value_index": 82,
+          "value_row": [
+            "1",
+            12,
+            "T",
+            "T",
+            12,
+            12,
+            6.0,
+            2.0,
+            0.3333333333333333,
+            null,
+            0.000166
+          ]
+        },
+        {
+          "training_value_index": 83,
+          "value_row": [
+            "135",
+            3,
+            "T",
+            "T",
+            4,
+            3,
+            279.0,
+            93.0,
+            0.3333333333333333,
+            null,
+            0.285225
+          ]
+        },
+        {
+          "training_value_index": 84,
+          "value_row": [
+            "2",
+            5,
+            "T",
+            "T",
+            5,
+            6,
+            32.0,
+            8.0,
+            0.25,
+            null,
+            0.049902
+          ]
+        },
+        {
+          "training_value_index": 85,
+          "value_row": [
+            "42",
+            6,
+            "T",
+            "T",
+            2,
+            5,
+            1612.0,
+            28.0,
+            0.017369727047146403,
+            null,
+            0.010866
+          ]
+        },
+        {
+          "training_value_index": 86,
+          "value_row": [
+            "1",
+            12,
+            "T",
+            "T",
+            4,
+            4,
+            1208.0,
+            4.0,
+            0.0033112582781456954,
+            null,
+            0.000166
+          ]
+        },
+        {
+          "training_value_index": 87,
+          "value_row": [
+            "5",
+            12,
+            "T",
+            "T",
+            4,
+            2,
+            1274.0,
+            4.0,
+            0.0031397174254317113,
+            null,
+            0.000166
+          ]
+        },
+        {
+          "training_value_index": 88,
+          "value_row": [
+            "1",
+            14,
+            "T",
+            "T",
+            14,
+            14,
+            2.0,
+            1.0,
+            0.5,
+            null,
+            2.1e-05
+          ]
+        },
+        {
+          "training_value_index": 89,
+          "value_row": [
+            "1",
+            14,
+            "T",
+            "T",
+            14,
+            8,
+            2.0,
+            1.0,
+            0.5,
+            null,
+            2.1e-05
+          ]
+        },
+        {
+          "training_value_index": 90,
+          "value_row": [
+            "2",
+            14,
+            "T",
+            "T",
+            8,
+            14,
+            2.0,
+            1.0,
+            0.5,
+            null,
+            2.1e-05
+          ]
+        },
+        {
+          "training_value_index": 91,
+          "value_row": [
+            "12",
+            5,
+            "T",
+            "T",
+            6,
+            5,
+            40.0,
+            8.0,
+            0.2,
+            null,
+            0.049902
+          ]
+        },
+        {
+          "training_value_index": 92,
+          "value_row": [
+            "1",
+            18,
+            "T",
+            "T",
+            18,
+            18,
+            2.0,
+            1.0,
+            0.5,
+            null,
+            4.2e-05
+          ]
+        },
+        {
+          "training_value_index": 93,
+          "value_row": [
+            "1",
+            18,
+            "T",
+            "T",
+            18,
+            5,
+            2.0,
+            1.0,
+            0.5,
+            null,
+            4.2e-05
+          ]
+        },
+        {
+          "training_value_index": 94,
+          "value_row": [
+            "2",
+            18,
+            "T",
+            "T",
+            5,
+            18,
+            3.0,
+            1.0,
+            0.3333333333333333,
+            null,
+            4.2e-05
+          ]
+        },
+        {
+          "training_value_index": 95,
+          "value_row": [
+            "1",
+            11,
+            "T",
+            "T",
+            6,
+            6,
+            233.0,
+            2.0,
+            0.008583690987124463,
+            null,
+            8.3e-05
+          ]
+        },
+        {
+          "training_value_index": 96,
+          "value_row": [
+            "1",
+            17,
+            "T",
+            "T",
+            6,
+            6,
+            233.0,
+            2.0,
+            0.008583690987124463,
+            null,
+            8.3e-05
+          ]
+        },
+        {
+          "training_value_index": 97,
+          "value_row": [
+            "3",
+            11,
+            "T",
+            "T",
+            6,
+            2,
+            244.0,
+            2.0,
+            0.00819672131147541,
+            null,
+            8.3e-05
+          ]
+        },
+        {
+          "training_value_index": 98,
+          "value_row": [
+            "3",
+            17,
+            "T",
+            "T",
+            6,
+            2,
+            244.0,
+            2.0,
+            0.00819672131147541,
+            null,
+            8.3e-05
+          ]
+        },
+        {
+          "training_value_index": 99,
+          "value_row": [
+            "1",
+            4,
+            "T",
+            "T",
+            12,
+            12,
+            6.0,
+            4.0,
+            0.6666666666666666,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 100,
+          "value_row": [
+            "1",
+            11,
+            "T",
+            "T",
+            11,
+            11,
+            3.0,
+            1.0,
+            0.3333333333333333,
+            null,
+            8.3e-05
+          ]
+        },
+        {
+          "training_value_index": 101,
+          "value_row": [
+            "1",
+            17,
+            "T",
+            "T",
+            17,
+            17,
+            3.0,
+            1.0,
+            0.3333333333333333,
+            null,
+            8.3e-05
+          ]
+        },
+        {
+          "training_value_index": 102,
+          "value_row": [
+            "1",
+            6,
+            "T",
+            "T",
+            11,
+            11,
+            3.0,
+            2.0,
+            0.6666666666666666,
+            null,
+            0.010866
+          ]
+        },
+        {
+          "training_value_index": 103,
+          "value_row": [
+            "1",
+            6,
+            "T",
+            "T",
+            17,
+            17,
+            3.0,
+            2.0,
+            0.6666666666666666,
+            null,
+            0.010866
+          ]
+        },
+        {
+          "training_value_index": 104,
+          "value_row": [
+            "4",
+            6,
+            "T",
+            "T",
+            8,
+            5,
+            20.0,
+            3.0,
+            0.15,
+            null,
+            0.010866
+          ]
+        },
+        {
+          "training_value_index": 105,
+          "value_row": [
+            "1",
+            6,
+            "T",
+            "T",
+            6,
+            11,
+            6.0,
+            2.0,
+            0.3333333333333333,
+            null,
+            0.010866
+          ]
+        },
+        {
+          "training_value_index": 106,
+          "value_row": [
+            "1",
+            6,
+            "T",
+            "T",
+            6,
+            17,
+            6.0,
+            2.0,
+            0.3333333333333333,
+            null,
+            0.010866
+          ]
+        },
+        {
+          "training_value_index": 107,
+          "value_row": [
+            "1",
+            14,
+            "T",
+            "T",
+            8,
+            8,
+            72.0,
+            1.0,
+            0.013888888888888888,
+            null,
+            2.1e-05
+          ]
+        },
+        {
+          "training_value_index": 108,
+          "value_row": [
+            "4",
+            4,
+            "T",
+            "T",
+            8,
+            2,
+            5.0,
+            3.0,
+            0.6,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 109,
+          "value_row": [
+            "4",
+            4,
+            "T",
+            "T",
+            8,
+            3,
+            5.0,
+            3.0,
+            0.6,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 110,
+          "value_row": [
+            "1",
+            9,
+            "T",
+            "T",
+            9,
+            5,
+            2.0,
+            1.0,
+            0.5,
+            null,
+            0.001205
+          ]
+        },
+        {
+          "training_value_index": 111,
+          "value_row": [
+            "1",
+            5,
+            "T",
+            "T",
+            5,
+            8,
+            16.0,
+            4.0,
+            0.25,
+            null,
+            0.049902
+          ]
+        },
+        {
+          "training_value_index": 112,
+          "value_row": [
+            "1",
+            4,
+            "T",
+            "T",
+            4,
+            12,
+            12.0,
+            4.0,
+            0.3333333333333333,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 113,
+          "value_row": [
+            "7",
+            8,
+            "T",
+            "T",
+            6,
+            2,
+            244.0,
+            4.0,
+            0.01639344262295082,
+            null,
+            0.003366
+          ]
+        },
+        {
+          "training_value_index": 114,
+          "value_row": [
+            "2",
+            9,
+            "T",
+            "T",
+            5,
+            9,
+            3.0,
+            1.0,
+            0.3333333333333333,
+            null,
+            0.001205
+          ]
+        },
+        {
+          "training_value_index": 115,
+          "value_row": [
+            "6",
+            9,
+            "T",
+            "T",
+            4,
+            2,
+            1274.0,
+            5.0,
+            0.003924646781789639,
+            null,
+            0.001205
+          ]
+        },
+        {
+          "training_value_index": 116,
+          "value_row": [
+            "1",
+            8,
+            "T",
+            "T",
+            14,
+            14,
+            2.0,
+            1.0,
+            0.5,
+            null,
+            0.003366
+          ]
+        },
+        {
+          "training_value_index": 117,
+          "value_row": [
+            "1",
+            8,
+            "T",
+            "T",
+            8,
+            14,
+            2.0,
+            1.0,
+            0.5,
+            null,
+            0.003366
+          ]
+        },
+        {
+          "training_value_index": 118,
+          "value_row": [
+            "2",
+            8,
+            "T",
+            "T",
+            14,
+            8,
+            2.0,
+            1.0,
+            0.5,
+            null,
+            0.003366
+          ]
+        },
+        {
+          "training_value_index": 119,
+          "value_row": [
+            "2",
+            8,
+            "T",
+            "T",
+            3,
+            8,
+            2.0,
+            1.0,
+            0.5,
+            null,
+            0.003366
+          ]
+        },
+        {
+          "training_value_index": 120,
+          "value_row": [
+            "2",
+            5,
+            "T",
+            "T",
+            5,
+            9,
+            3.0,
+            2.0,
+            0.6666666666666666,
+            null,
+            0.049902
+          ]
+        },
+        {
+          "training_value_index": 121,
+          "value_row": [
+            "1",
+            8,
+            "T",
+            "T",
+            8,
+            2,
+            5.0,
+            1.0,
+            0.2,
+            null,
+            0.003366
+          ]
+        },
+        {
+          "training_value_index": 122,
+          "value_row": [
+            "1",
+            8,
+            "T",
+            "T",
+            8,
+            3,
+            5.0,
+            1.0,
+            0.2,
+            null,
+            0.003366
+          ]
+        },
+        {
+          "training_value_index": 123,
+          "value_row": [
+            "2",
+            8,
+            "T",
+            "T",
+            2,
+            8,
+            5.0,
+            1.0,
+            0.2,
+            null,
+            0.003366
+          ]
+        },
+        {
+          "training_value_index": 124,
+          "value_row": [
+            "2",
+            6,
+            "T",
+            "T",
+            3,
+            6,
+            2.0,
+            1.0,
+            0.5,
+            null,
+            0.010866
+          ]
+        },
+        {
+          "training_value_index": 125,
+          "value_row": [
+            "1",
+            6,
+            "T",
+            "T",
+            6,
+            3,
+            3.0,
+            1.0,
+            0.3333333333333333,
+            null,
+            0.010866
+          ]
+        },
+        {
+          "training_value_index": 126,
+          "value_row": [
+            "1",
+            18,
+            "T",
+            "T",
+            5,
+            5,
+            1063.0,
+            1.0,
+            0.0009407337723424271,
+            null,
+            4.2e-05
+          ]
+        },
+        {
+          "training_value_index": 127,
+          "value_row": [
+            "12",
+            8,
+            "T",
+            "T",
+            5,
+            2,
+            1424.0,
+            8.0,
+            0.0056179775280898875,
+            null,
+            0.003366
+          ]
+        },
+        {
+          "training_value_index": 128,
+          "value_row": [
+            "2",
+            18,
+            "T",
+            "T",
+            5,
+            2,
+            1424.0,
+            1.0,
+            0.0007022471910112359,
+            null,
+            4.2e-05
+          ]
+        },
+        {
+          "training_value_index": 129,
+          "value_row": [
+            "67",
+            7,
+            "T",
+            "T",
+            2,
+            2,
+            28183.0,
+            99.0,
+            0.0035127559166873647,
+            null,
+            0.003345
+          ]
+        },
+        {
+          "training_value_index": 130,
+          "value_row": [
+            "1",
+            5,
+            "T",
+            "T",
+            18,
+            18,
+            2.0,
+            1.0,
+            0.5,
+            null,
+            0.049902
+          ]
+        },
+        {
+          "training_value_index": 131,
+          "value_row": [
+            "2",
+            5,
+            "T",
+            "T",
+            18,
+            5,
+            2.0,
+            1.0,
+            0.5,
+            null,
+            0.049902
+          ]
+        },
+        {
+          "training_value_index": 132,
+          "value_row": [
+            "2",
+            5,
+            "T",
+            "T",
+            9,
+            5,
+            2.0,
+            1.0,
+            0.5,
+            null,
+            0.049902
+          ]
+        },
+        {
+          "training_value_index": 133,
+          "value_row": [
+            "1",
+            5,
+            "T",
+            "T",
+            5,
+            18,
+            3.0,
+            1.0,
+            0.3333333333333333,
+            null,
+            0.049902
+          ]
+        },
+        {
+          "training_value_index": 134,
+          "value_row": [
+            "8",
+            4,
+            "T",
+            "T",
+            8,
+            5,
+            20.0,
+            3.0,
+            0.15,
+            null,
+            0.06671
+          ]
+        },
+        {
+          "training_value_index": 135,
+          "value_row": [
+            "4",
+            3,
+            "T",
+            "T",
+            2,
+            8,
+            5.0,
+            3.0,
+            0.6,
+            null,
+            0.285225
+          ]
+        },
+        {
+          "training_value_index": 136,
+          "value_row": [
+            "5",
+            7,
+            "T",
+            "T",
+            2,
+            1,
+            821.0,
+            4.0,
+            0.0048721071863581,
+            null,
+            0.003345
+          ]
+        },
+        {
+          "training_value_index": 137,
+          "value_row": [
+            "1",
+            3,
+            "T",
+            "T",
+            3,
+            6,
+            2.0,
+            1.0,
+            0.5,
+            null,
+            0.285225
+          ]
+        },
+        {
+          "training_value_index": 138,
+          "value_row": [
+            "1",
+            3,
+            "T",
+            "T",
+            3,
+            8,
+            2.0,
+            1.0,
+            0.5,
+            null,
+            0.285225
+          ]
+        },
+        {
+          "training_value_index": 139,
+          "value_row": [
+            "2",
+            9,
+            "T",
+            "T",
+            5,
+            5,
+            1063.0,
+            2.0,
+            0.0018814675446848542,
+            null,
+            0.001205
+          ]
+        },
+        {
+          "training_value_index": 140,
+          "value_row": [
+            "2",
+            3,
+            "T",
+            "T",
+            6,
+            3,
+            3.0,
+            1.0,
+            0.3333333333333333,
+            null,
+            0.285225
+          ]
+        },
+        {
+          "training_value_index": 141,
+          "value_row": [
+            "4",
+            5,
+            "T",
+            "T",
+            8,
+            6,
+            50.0,
+            3.0,
+            0.06,
+            null,
+            0.049902
+          ]
+        }
+      ]
+    },
+    {
+      "rule": [
+        "node_feature(nodes1)"
+      ],
+      "rule_index": 3,
+      "rule_source": "factorbase",
+      "value_columns": [
+        "node_feature(nodes1)",
+        "CP",
+        "MULT",
+        "local_mult",
+        "likelihood",
+        "prior"
+      ],
+      "values": [
+        {
+          "training_value_index": 0,
+          "value_row": [
+            "1",
+            0.029944060546232314,
+            "274",
+            182.0,
+            -947.89,
+            0.031051
+          ]
+        },
+        {
+          "training_value_index": 1,
+          "value_row": [
+            "10",
+            0.0,
+            "2",
+            0.0,
+            -9.08,
+            0.000114
+          ]
+        },
+        {
+          "training_value_index": 2,
+          "value_row": [
+            "11",
+            0.00016452780519907864,
+            "2",
+            1.0,
+            -9.08,
+            0.000114
+          ]
+        },
+        {
+          "training_value_index": 3,
+          "value_row": [
+            "12",
+            0.0003290556103981573,
+            "3",
+            2.0,
+            -16.78,
+            0.000227
+          ]
+        },
+        {
+          "training_value_index": 4,
+          "value_row": [
+            "13",
+            0.0011516946363935505,
+            "11",
+            7.0,
+            -67.79,
+            0.001137
+          ]
+        },
+        {
+          "training_value_index": 5,
+          "value_row": [
+            "14",
+            0.00016452780519907864,
+            "2",
+            1.0,
+            -9.08,
+            0.000114
+          ]
+        },
+        {
+          "training_value_index": 6,
+          "value_row": [
+            "15",
+            0.0,
+            "4",
+            0.0,
+            -23.95,
+            0.000341
+          ]
+        },
+        {
+          "training_value_index": 7,
+          "value_row": [
+            "16",
+            0.0,
+            "3",
+            0.0,
+            -16.78,
+            0.000227
+          ]
+        },
+        {
+          "training_value_index": 8,
+          "value_row": [
+            "17",
+            0.00016452780519907864,
+            "2",
+            1.0,
+            -9.08,
+            0.000114
+          ]
+        },
+        {
+          "training_value_index": 9,
+          "value_row": [
+            "18",
+            0.00016452780519907864,
+            "2",
+            1.0,
+            -9.08,
+            0.000114
+          ]
+        },
+        {
+          "training_value_index": 10,
+          "value_row": [
+            "19",
+            0.0,
+            "2",
+            0.0,
+            -9.08,
+            0.000114
+          ]
+        },
+        {
+          "training_value_index": 11,
+          "value_row": [
+            "2",
+            0.382856202698256,
+            "3373",
+            2327.0,
+            -3231.51,
+            0.38353
+          ]
+        },
+        {
+          "training_value_index": 12,
+          "value_row": [
+            "3",
+            0.4429088515959197,
+            "3878",
+            2692.0,
+            -3174.41,
+            0.440969
+          ]
+        },
+        {
+          "training_value_index": 13,
+          "value_row": [
+            "4",
+            0.07831523527476143,
+            "694",
+            476.0,
+            -1760.61,
+            0.078822
+          ]
+        },
+        {
+          "training_value_index": 14,
+          "value_row": [
+            "5",
+            0.040638367884172424,
+            "369",
+            247.0,
+            -1167.86,
+            0.041856
+          ]
+        },
+        {
+          "training_value_index": 15,
+          "value_row": [
+            "6",
+            0.010529779532741033,
+            "90",
+            64.0,
+            -408.77,
+            0.010123
+          ]
+        },
+        {
+          "training_value_index": 16,
+          "value_row": [
+            "7",
+            0.006581112207963146,
+            "46",
+            40.0,
+            -237.37,
+            0.005118
+          ]
+        },
+        {
+          "training_value_index": 17,
+          "value_row": [
+            "8",
+            0.0024679170779861796,
+            "24",
+            15.0,
+            -136.76,
+            0.002616
+          ]
+        },
+        {
+          "training_value_index": 18,
+          "value_row": [
+            "9",
+            0.0036196117143797303,
+            "30",
+            22.0,
+            -165.72,
+            0.003298
+          ]
+        }
+      ]
+    },
+    {
+      "rule": [
+        "node_feature(nodes2)"
+      ],
+      "rule_index": 4,
+      "rule_source": "factorbase",
+      "value_columns": [
+        "node_feature(nodes2)",
+        "CP",
+        "MULT",
+        "local_mult",
+        "likelihood",
+        "prior"
+      ],
+      "values": [
+        {
+          "training_value_index": 0,
+          "value_row": [
+            "1",
+            0.029944060546232314,
+            "274",
+            182.0,
+            -947.89,
+            0.031051
+          ]
+        },
+        {
+          "training_value_index": 1,
+          "value_row": [
+            "10",
+            0.0,
+            "2",
+            0.0,
+            -9.08,
+            0.000114
+          ]
+        },
+        {
+          "training_value_index": 2,
+          "value_row": [
+            "11",
+            0.00016452780519907864,
+            "2",
+            1.0,
+            -9.08,
+            0.000114
+          ]
+        },
+        {
+          "training_value_index": 3,
+          "value_row": [
+            "12",
+            0.0003290556103981573,
+            "3",
+            2.0,
+            -16.78,
+            0.000227
+          ]
+        },
+        {
+          "training_value_index": 4,
+          "value_row": [
+            "13",
+            0.0011516946363935505,
+            "11",
+            7.0,
+            -67.79,
+            0.001137
+          ]
+        },
+        {
+          "training_value_index": 5,
+          "value_row": [
+            "14",
+            0.00016452780519907864,
+            "2",
+            1.0,
+            -9.08,
+            0.000114
+          ]
+        },
+        {
+          "training_value_index": 6,
+          "value_row": [
+            "15",
+            0.0,
+            "4",
+            0.0,
+            -23.95,
+            0.000341
+          ]
+        },
+        {
+          "training_value_index": 7,
+          "value_row": [
+            "16",
+            0.0,
+            "3",
+            0.0,
+            -16.78,
+            0.000227
+          ]
+        },
+        {
+          "training_value_index": 8,
+          "value_row": [
+            "17",
+            0.00016452780519907864,
+            "2",
+            1.0,
+            -9.08,
+            0.000114
+          ]
+        },
+        {
+          "training_value_index": 9,
+          "value_row": [
+            "18",
+            0.00016452780519907864,
+            "2",
+            1.0,
+            -9.08,
+            0.000114
+          ]
+        },
+        {
+          "training_value_index": 10,
+          "value_row": [
+            "19",
+            0.0,
+            "2",
+            0.0,
+            -9.08,
+            0.000114
+          ]
+        },
+        {
+          "training_value_index": 11,
+          "value_row": [
+            "2",
+            0.382856202698256,
+            "3373",
+            2327.0,
+            -3231.51,
+            0.38353
+          ]
+        },
+        {
+          "training_value_index": 12,
+          "value_row": [
+            "3",
+            0.4429088515959197,
+            "3878",
+            2692.0,
+            -3174.41,
+            0.440969
+          ]
+        },
+        {
+          "training_value_index": 13,
+          "value_row": [
+            "4",
+            0.07831523527476143,
+            "694",
+            476.0,
+            -1760.61,
+            0.078822
+          ]
+        },
+        {
+          "training_value_index": 14,
+          "value_row": [
+            "5",
+            0.040638367884172424,
+            "369",
+            247.0,
+            -1167.86,
+            0.041856
+          ]
+        },
+        {
+          "training_value_index": 15,
+          "value_row": [
+            "6",
+            0.010529779532741033,
+            "90",
+            64.0,
+            -408.77,
+            0.010123
+          ]
+        },
+        {
+          "training_value_index": 16,
+          "value_row": [
+            "7",
+            0.006581112207963146,
+            "46",
+            40.0,
+            -237.37,
+            0.005118
+          ]
+        },
+        {
+          "training_value_index": 17,
+          "value_row": [
+            "8",
+            0.0024679170779861796,
+            "24",
+            15.0,
+            -136.76,
+            0.002616
+          ]
+        },
+        {
+          "training_value_index": 18,
+          "value_row": [
+            "9",
+            0.0036196117143797303,
+            "30",
+            22.0,
+            -165.72,
+            0.003298
+          ]
+        }
+      ]
+    }
+  ]
+}

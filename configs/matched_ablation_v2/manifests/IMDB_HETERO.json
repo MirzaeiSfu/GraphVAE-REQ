@@ -1,0 +1,396 @@
+{
+  "active_combinations": 20,
+  "active_groups": [
+    {
+      "edge_count_weight": 0.0,
+      "loss_mode": "calibrated_gaussian",
+      "motif_count": 20,
+      "name": "non_literal",
+      "output_mode": "full_matrix",
+      "weight": 0.1
+    }
+  ],
+  "database_name": "imdb_hetero_multi",
+  "full_combinations": 35,
+  "motif_cp_table_source": "cp_smoothed",
+  "pruned_combinations": 20,
+  "rule_count": 5,
+  "rule_prune": true,
+  "schema_version": "graphvae-motif-selection-v1",
+  "selected_rules": [
+    {
+      "rule": [
+        "edges(nodes0,nodes1)"
+      ],
+      "rule_index": 0,
+      "rule_source": "factorbase",
+      "value_columns": [
+        "edges(nodes0,nodes1)",
+        "CP",
+        "MULT",
+        "local_mult",
+        "likelihood",
+        "prior"
+      ],
+      "values": [
+        {
+          "training_value_index": 0,
+          "value_row": [
+            "T",
+            1.0,
+            "40647",
+            41618.0,
+            0.0,
+            1.0
+          ]
+        }
+      ]
+    },
+    {
+      "rule": [
+        "edges(nodes1,nodes2)"
+      ],
+      "rule_index": 1,
+      "rule_source": "factorbase",
+      "value_columns": [
+        "edges(nodes1,nodes2)",
+        "CP",
+        "MULT",
+        "local_mult",
+        "likelihood",
+        "prior"
+      ],
+      "values": [
+        {
+          "training_value_index": 0,
+          "value_row": [
+            "T",
+            1.0,
+            "40647",
+            41618.0,
+            0.0,
+            1.0
+          ]
+        }
+      ]
+    },
+    {
+      "rule": [
+        "node_feature(nodes0)",
+        "edges(nodes0,nodes1)",
+        "edges(nodes1,nodes2)",
+        "node_feature(nodes1)",
+        "node_feature(nodes2)"
+      ],
+      "rule_index": 2,
+      "rule_source": "factorbase",
+      "value_columns": [
+        "MULT",
+        "node_feature(nodes0)",
+        "edges(nodes0,nodes1)",
+        "edges(nodes1,nodes2)",
+        "node_feature(nodes1)",
+        "node_feature(nodes2)",
+        "ParentSum",
+        "local_mult",
+        "CP",
+        "likelihood",
+        "prior"
+      ],
+      "values": [
+        {
+          "training_value_index": 0,
+          "value_row": [
+            "43616",
+            1,
+            "T",
+            "T",
+            3,
+            1,
+            40094.0,
+            29525.0,
+            0.736394472988477,
+            null,
+            0.418701
+          ]
+        },
+        {
+          "training_value_index": 1,
+          "value_row": [
+            "45928",
+            3,
+            "T",
+            "T",
+            1,
+            3,
+            52662.0,
+            31707.0,
+            0.6020849948729634,
+            null,
+            0.437411
+          ]
+        },
+        {
+          "training_value_index": 2,
+          "value_row": [
+            "14747",
+            1,
+            "T",
+            "T",
+            2,
+            1,
+            13932.0,
+            10470.0,
+            0.7515073212747632,
+            null,
+            0.418701
+          ]
+        },
+        {
+          "training_value_index": 3,
+          "value_row": [
+            "1",
+            1,
+            "T",
+            "T",
+            3,
+            3,
+            18336.0,
+            10569.0,
+            0.5764070680628273,
+            null,
+            0.418701
+          ]
+        },
+        {
+          "training_value_index": 4,
+          "value_row": [
+            "1",
+            3,
+            "T",
+            "T",
+            1,
+            1,
+            17554.0,
+            10569.0,
+            0.6020849948729634,
+            null,
+            0.437411
+          ]
+        },
+        {
+          "training_value_index": 5,
+          "value_row": [
+            "15043",
+            3,
+            "T",
+            "T",
+            1,
+            2,
+            17310.0,
+            10386.0,
+            0.6,
+            null,
+            0.437411
+          ]
+        },
+        {
+          "training_value_index": 6,
+          "value_row": [
+            "15043",
+            2,
+            "T",
+            "T",
+            1,
+            3,
+            52662.0,
+            10386.0,
+            0.19722000683604876,
+            null,
+            0.143888
+          ]
+        },
+        {
+          "training_value_index": 7,
+          "value_row": [
+            "1",
+            2,
+            "T",
+            "T",
+            2,
+            2,
+            5728.0,
+            2266.0,
+            0.3956005586592179,
+            null,
+            0.143888
+          ]
+        },
+        {
+          "training_value_index": 8,
+          "value_row": [
+            "1",
+            2,
+            "T",
+            "T",
+            2,
+            1,
+            13932.0,
+            3462.0,
+            0.24849267872523687,
+            null,
+            0.143888
+          ]
+        },
+        {
+          "training_value_index": 9,
+          "value_row": [
+            "1",
+            1,
+            "T",
+            "T",
+            2,
+            2,
+            5728.0,
+            3462.0,
+            0.6043994413407822,
+            null,
+            0.418701
+          ]
+        },
+        {
+          "training_value_index": 10,
+          "value_row": [
+            "5015",
+            2,
+            "T",
+            "T",
+            1,
+            2,
+            17310.0,
+            3462.0,
+            0.2,
+            null,
+            0.143888
+          ]
+        },
+        {
+          "training_value_index": 11,
+          "value_row": [
+            "1",
+            2,
+            "T",
+            "T",
+            1,
+            1,
+            17554.0,
+            3462.0,
+            0.19722000683604876,
+            null,
+            0.143888
+          ]
+        }
+      ]
+    },
+    {
+      "rule": [
+        "node_feature(nodes1)"
+      ],
+      "rule_index": 3,
+      "rule_source": "factorbase",
+      "value_columns": [
+        "node_feature(nodes1)",
+        "CP",
+        "MULT",
+        "local_mult",
+        "likelihood",
+        "prior"
+      ],
+      "values": [
+        {
+          "training_value_index": 0,
+          "value_row": [
+            "1",
+            0.25988492180584244,
+            "5104",
+            3523.0,
+            -6860.34,
+            0.260703
+          ]
+        },
+        {
+          "training_value_index": 1,
+          "value_row": [
+            "2",
+            0.1671584538211862,
+            "3312",
+            2266.0,
+            -5883.49,
+            0.169153
+          ]
+        },
+        {
+          "training_value_index": 2,
+          "value_row": [
+            "3",
+            0.5729566243729713,
+            "11161",
+            7767.0,
+            -6270.43,
+            0.570144
+          ]
+        }
+      ]
+    },
+    {
+      "rule": [
+        "node_feature(nodes2)"
+      ],
+      "rule_index": 4,
+      "rule_source": "factorbase",
+      "value_columns": [
+        "node_feature(nodes2)",
+        "CP",
+        "MULT",
+        "local_mult",
+        "likelihood",
+        "prior"
+      ],
+      "values": [
+        {
+          "training_value_index": 0,
+          "value_row": [
+            "1",
+            0.25988492180584244,
+            "5104",
+            3523.0,
+            -6860.34,
+            0.260703
+          ]
+        },
+        {
+          "training_value_index": 1,
+          "value_row": [
+            "2",
+            0.1671584538211862,
+            "3312",
+            2266.0,
+            -5883.49,
+            0.169153
+          ]
+        },
+        {
+          "training_value_index": 2,
+          "value_row": [
+            "3",
+            0.5729566243729713,
+            "11161",
+            7767.0,
+            -6270.43,
+            0.570144
+          ]
+        }
+      ]
+    }
+  ]
+}
