@@ -31,3 +31,21 @@ def apply_kia_bce_kl_weights(alpha, dataset, enabled):
         )
     resolved[-2], resolved[-1] = KIA_GRAPHVAE_MM_BCE_KL_BY_DATASET[dataset_key]
     return resolved
+
+
+def require_pos_weight_at_least_one(pos_weight, step=None):
+    """Stop training if the reconstruction BCE's positive-class weight drops below 1.
+
+    ``pos_weight = (B N^2 - S) / S`` (``main.py``, ``pos_wight``), with S the number of
+    ones among the batch's A+I targets, is at least 1 exactly when at most half of
+    the targets are ones. The penalized-likelihood bound of the rule loss (Route D)
+    needs this lower bound on every training batch. Returns the value as a float.
+    """
+    value = float(pos_weight)
+    if not value >= 1.0:  # also catches NaN
+        where = "" if step is None else f" at step {step}"
+        raise ValueError(
+            f"pos_weight {value:.4f} < 1{where}: more than half of the batch's reconstruction "
+            "targets are ones, which breaks the rule loss's likelihood bound."
+        )
+    return value

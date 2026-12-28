@@ -88,11 +88,18 @@ def compute_calibrated_gaussian_motif_statistic_loss(
     eps=1e-12,
     reduction="mean",
     detach_sigma=None,
+    fixed_log_sigma=None,
 ):
     """Compute one calibrated Gaussian loss per motif statistic.
 
     ``detach_sigma`` (default: the module setting, see
     ``set_motif_sigma_detach``) stops gradients through the calibrated sigma.
+
+    ``fixed_log_sigma`` (shape ``(M,)``, default None) replaces the minibatch
+    sigma by a fixed one per statistic (``--motif_sigma_mode fixed``); the
+    formula is otherwise unchanged, and each graph's contribution then no
+    longer depends on the other graphs in the batch. ``detach_sigma`` has no
+    effect then (a fixed sigma has no gradient).
 
     Inputs have shape ``(B, M, ...)``.  Each motif ``M`` receives one sigma,
     estimated from its minibatch RMSE across every valid trailing entry.  A
@@ -169,13 +176,24 @@ def compute_calibrated_gaussian_motif_statistic_loss(
     reduction_dims = (0,) + tuple(range(2, residual.ndim))
     valid_entry_count = valid_spatial_count.to(residual.dtype) * batch_size
     squared_error_sum = masked_residual.pow(2).sum(dim=reduction_dims)
-    mse_by_motif = squared_error_sum / valid_entry_count
-    rmse_by_motif = mse_by_motif.clamp_min(float(eps) ** 2).sqrt()
-    log_sigma = _softclip_min(torch.log(rmse_by_motif), float(min_log_sigma))
-    if detach_sigma is None:
-        detach_sigma = _DETACH_MOTIF_SIGMA
-    if detach_sigma:
-        log_sigma = log_sigma.detach()
+    if fixed_log_sigma is not None:
+        log_sigma = torch.as_tensor(fixed_log_sigma).to(
+            device=residual.device,
+            dtype=residual.dtype,
+        )
+        if tuple(log_sigma.shape) != (num_motifs,):
+            raise ValueError(
+                f"fixed_log_sigma must have shape ({num_motifs},), "
+                f"got {tuple(log_sigma.shape)}."
+            )
+    else:
+        mse_by_motif = squared_error_sum / valid_entry_count
+        rmse_by_motif = mse_by_motif.clamp_min(float(eps) ** 2).sqrt()
+        log_sigma = _softclip_min(torch.log(rmse_by_motif), float(min_log_sigma))
+        if detach_sigma is None:
+            detach_sigma = _DETACH_MOTIF_SIGMA
+        if detach_sigma:
+            log_sigma = log_sigma.detach()
 
     per_motif_loss = (
         0.5

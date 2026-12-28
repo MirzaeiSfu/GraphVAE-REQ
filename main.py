@@ -72,18 +72,24 @@ from motif_counting.motif_objective import (
     UNIT_RELATION_EDGE_COUNT_GROUP,
     UNIT_RELATION_MOTIF_GROUP,
     build_motif_group_objectives,
+    calibrate_group_fixed_sigmas,
     calibrate_group_histogram_specs,
     compute_grouped_motif_loss,
     restrict_to_nonzero_weight_motif_groups,
 )
 from motif_counting.motif_selection_manifest import (
     MOTIF_SELECTION_MANIFEST_FILENAME,
+    apply_motif_selection_manifest,
     build_motif_selection_manifest,
+    load_motif_selection_manifest,
+    manifest_group_signature,
+    manifest_selection_signature,
     write_motif_selection_manifest,
 )
 from motif_counting.motif_representations import (
     MOTIF_OUTPUT_MODE_CHOICES,
     canonicalize_motif_output_mode,
+    exclude_square_diagonal,
     represent_full_motif_matrices,
 )
 from motif_counting.sanity_check_compare import (
@@ -98,7 +104,7 @@ from ranking_score import (
     score_metrics_for_mode,
     score_weights_for_mode,
 )
-from loss_weight_utils import apply_kia_bce_kl_weights
+from loss_weight_utils import apply_kia_bce_kl_weights, require_pos_weight_at_least_one
 #endregion
 #====================================================================================
 
@@ -1238,6 +1244,19 @@ parser.add_argument(
     )
 )
 parser.add_argument(
+    '--motif_sigma_mode',
+    type=str,
+    choices=['calibrated', 'fixed'],
+    default='calibrated',
+    help=(
+        'calibrated (default, the original behaviour): sigma of the calibrated_gaussian motif loss is the '
+        'minibatch RMSE (soft floor e^-6). fixed: one sigma per motif statistic, the training spread of its '
+        'target (per-entry centred, over the final mask, floor e^-6), computed once before training, frozen, '
+        'and written to motif_fixed_sigma.json in the run folder. Supports full_matrix/calibrated_gaussian '
+        'groups only; a fixed sigma has no gradient, so use it with --motif_sigma_detach false.'
+    )
+)
+parser.add_argument(
     '--non_literal_motif_loss_mode',
     type=str,
     default=None,
@@ -1365,6 +1384,39 @@ parser.add_argument(
         'Exclude padded nodes when counting motifs on the reconstructed graphs during training (default: true). '
         'The paper runs counted them (false): padded positions then add small edge and full feature '
         'probabilities to the generated counts, while the real graphs have zeros there.'
+    )
+)
+parser.add_argument(
+    '--motif_self_loops',
+    type=str2bool,
+    default=True,
+    help=(
+        'Motif counting only. True (default, the original behaviour): the target view keeps the stored A+I '
+        'adjacency and the predicted view uses the decoder diagonal. False: the adjacency diagonal (and the '
+        'edge attributes of the diagonal) is 0 in both views, so the motif counts see no self-links and never '
+        'read the decoder diagonal. The reconstruction targets of the base loss keep A+I. False changes the '
+        'counts that rule pruning sees, so it requires --motif_selection_manifest.'
+    )
+)
+parser.add_argument(
+    '--motif_exclude_diagonal',
+    type=str2bool,
+    default=False,
+    help=(
+        'Drop the u = v entries of every motif statistic whose natural result is N x N from the motif loss '
+        '(N x 1, 1 x N and 1 x 1 statistics keep their mask). Default false keeps the original behaviour. '
+        'Supports full_matrix/calibrated_gaussian groups only.'
+    )
+)
+parser.add_argument(
+    '--motif_selection_manifest',
+    type=str,
+    default=None,
+    help=(
+        'Replay the motif rows of an existing motif_selection_manifest.json (motif_counting/'
+        'motif_selection_manifest.py) instead of pruning: the saved rows, in their saved order and with their '
+        'saved metadata. The manifest must match database_name, motif_cp_table_source, rule_prune and the rule '
+        'cache. A relative path is resolved against the repository root. Default: none (prune as before).'
     )
 )
 parser.add_argument(
@@ -1773,6 +1825,26 @@ args.motif_output_mode = motif_output_mode
 motif_loss_mode = args.motif_loss_mode
 set_motif_sigma_detach(args.motif_sigma_detach)
 print(f"[MotifLoss] calibrated Gaussian sigma detached: {bool(args.motif_sigma_detach)}")
+# Options for the theory-consistent rule loss (all default to the original behaviour).
+motif_sigma_mode = str(args.motif_sigma_mode)
+if motif_sigma_mode not in ('calibrated', 'fixed'):
+    raise ValueError(f"motif_sigma_mode must be 'calibrated' or 'fixed', got {motif_sigma_mode!r}.")
+motif_self_loops = str2bool(args.motif_self_loops)
+motif_exclude_diagonal = str2bool(args.motif_exclude_diagonal)
+if use_motif_loss:
+    if motif_sigma_mode == 'fixed' and args.motif_sigma_detach:
+        raise ValueError(
+            "--motif_sigma_mode fixed has no gradient through sigma; set --motif_sigma_detach false."
+        )
+    if not motif_self_loops and not args.motif_selection_manifest:
+        raise ValueError(
+            "--motif_self_loops false changes the counts that rule pruning sees; replay the selection with "
+            "--motif_selection_manifest."
+        )
+    print(
+        f"[MotifLoss] self_loops={motif_self_loops} exclude_diagonal={motif_exclude_diagonal} "
+        f"sigma_mode={motif_sigma_mode} selection_manifest={args.motif_selection_manifest}"
+    )
 non_literal_motif_output_mode = canonicalize_motif_output_mode(
     args.non_literal_motif_output_mode or motif_output_mode
 )
@@ -3257,6 +3329,32 @@ if use_motif_loss:
     )
     if motif_cp_table_source == 'cp_smoothed':
         motif_selection_full_count = sum(len(rows) for rows in motif_counter.values)
+
+    # --motif_selection_manifest: install the saved rows (validated against the
+    # cache) before any counting, so pruning does not run and the run trains on
+    # exactly the statistics of the earlier run.
+    replayed_motif_manifest = None
+    replayed_motif_selection = None
+    if args.motif_selection_manifest:
+        replay_path = Path(args.motif_selection_manifest).expanduser()
+        if not replay_path.is_absolute():
+            replay_path = Path(__file__).resolve().parent / replay_path
+        replayed_motif_manifest = load_motif_selection_manifest(replay_path)
+        replayed_motif_selection = apply_motif_selection_manifest(
+            motif_counter,
+            replayed_motif_manifest,
+            database_name=database_name,
+            motif_cp_table_source=motif_cp_table_source,
+            rule_prune=rule_prune,
+        )
+        motif_selection_full_count = int(replayed_motif_manifest["full_combinations"])
+        replay_message = (
+            f"MOTIF SELECTION REPLAYED from {replay_path}: "
+            f"{sum(len(rows) for rows in replayed_motif_selection.values())} rows, "
+            f"{len(replayed_motif_selection)} rules"
+        )
+        print(replay_message)
+        logging.info(replay_message)
     if use_syntactic_literal_rules:
         print(
             "SYNTACTIC LITERAL MOTIF MASK:"
@@ -3287,6 +3385,7 @@ if use_motif_loss:
         edge_feature_info_mapping=motif_counter.feature_info_mapping,
         device=device,
         node_counts=dataa['num_nodes'] if args.motif_mask_padded_nodes else None,
+        self_loops=motif_self_loops,
     )
 
     # `_CP_smoothed` contains the complete Cartesian value inventory but does
@@ -3357,6 +3456,46 @@ if use_motif_loss:
             for group in motif_group_objectives
         ],
     )
+    if motif_exclude_diagonal or motif_sigma_mode == 'fixed':
+        for group in motif_group_objectives:
+            if group.output_mode != 'full_matrix' or group.loss_mode != 'calibrated_gaussian' \
+                    or group.edge_count_weight != 0.0:
+                raise ValueError(
+                    "--motif_exclude_diagonal and --motif_sigma_mode fixed support full_matrix/"
+                    f"calibrated_gaussian groups without an edge-count term only; group {group.name!r} is "
+                    f"{group.output_mode}/{group.loss_mode} (edge_count_weight={group.edge_count_weight})."
+                )
+    if replayed_motif_manifest is not None:
+        # The run must train on exactly the replayed rows, in order. Group
+        # weights may differ (the weight is a run setting, not a selection).
+        replayed_order = [
+            (int(rule_index), list(rows))
+            for rule_index, rows in replayed_motif_selection.items()
+        ]
+        active_order = [
+            (int(rule_index), list(rows))
+            for rule_index, rows in active_motif_rule_value_selection.items()
+        ]
+        if active_order != replayed_order:
+            raise ValueError(
+                "The active motif selection differs from the replayed manifest selection."
+            )
+        if manifest_selection_signature(motif_selection_manifest) != manifest_selection_signature(
+            replayed_motif_manifest
+        ):
+            raise ValueError(
+                "The rebuilt motif-selection manifest lists other rows than the replayed manifest."
+            )
+        if manifest_group_signature(motif_selection_manifest) != manifest_group_signature(
+            replayed_motif_manifest
+        ):
+            raise ValueError(
+                "The active motif groups differ from the replayed manifest: "
+                f"{manifest_group_signature(motif_selection_manifest)} vs "
+                f"{manifest_group_signature(replayed_motif_manifest)}."
+            )
+        print("MOTIF SELECTION REPLAY CHECK: rows, order and groups equal the replayed manifest")
+        logging.info("MOTIF SELECTION REPLAY CHECK: rows, order and groups equal the replayed manifest")
     motif_selection_manifest_path = (
         graph_save_dir / MOTIF_SELECTION_MANIFEST_FILENAME
     )
@@ -3381,6 +3520,21 @@ if use_motif_loss:
         output_mode='full_matrix',
         detach_to_cpu=True,
     )
+    # The FactorBase sanity check below compares total counts over the counter's own mask.
+    motif_counter_full_matrix_mask = motif_full_matrix_mask
+    if motif_exclude_diagonal:
+        motif_full_matrix_mask = exclude_square_diagonal(motif_full_matrix_mask)
+        num_statistics = int(motif_counter_full_matrix_mask.shape[0])
+        num_square = int(
+            motif_counter_full_matrix_mask.reshape(num_statistics, -1).all(dim=1).sum()
+        )
+        excluded_message = (
+            f"MOTIF RESULT DIAGONAL EXCLUDED: {num_square}/{num_statistics} N x N statistics lose their "
+            f"u = v entries; compared entries {int(motif_full_matrix_mask.sum())} of "
+            f"{int(motif_counter_full_matrix_mask.sum())}"
+        )
+        print(excluded_message)
+        logging.info(excluded_message)
     list_graphs.motif_full_matrices = motif_full_matrices
     list_graphs.motif_full_matrix_mask = motif_full_matrix_mask
     full_target_summary = (
@@ -3398,6 +3552,67 @@ if use_motif_loss:
         histogram_num_bins=motif_histogram_num_bins,
         histogram_smoothing=motif_histogram_smoothing,
     )
+    if motif_sigma_mode == 'fixed':
+        # One sigma per statistic from the final targets and mask (zero
+        # diagonal, excluded result diagonal), frozen for the whole run.
+        motif_group_objectives, motif_sigma_records = calibrate_group_fixed_sigmas(
+            observed_full_matrices=motif_full_matrices,
+            full_matrix_mask=motif_full_matrix_mask,
+            groups=motif_group_objectives,
+        )
+        statistic_rows = [
+            (int(rule_index), int(value_index))
+            for rule_index, value_indices in active_motif_rule_value_selection.items()
+            for value_index in value_indices
+        ]
+        if len(statistic_rows) != motif_full_matrices.shape[1]:
+            raise RuntimeError("The active selection and the target table disagree on the number of statistics.")
+        for record in motif_sigma_records:
+            rule_index, value_index = statistic_rows[record["index"]]
+            record["rule_index"] = rule_index
+            record["value_index"] = value_index
+            record["rule"] = [str(atom) for atom in motif_counter.rules[rule_index]]
+            record["value_row"] = [str(value) for value in motif_counter.values[rule_index][value_index]]
+        sigma_values = torch.tensor([record["sigma"] for record in motif_sigma_records], dtype=torch.float64)
+        motif_sigma_summary = {
+            "statistics": len(motif_sigma_records),
+            "zero_spread": sum(bool(record["zero_spread"]) for record in motif_sigma_records),
+            "floored": sum(bool(record["floored"]) for record in motif_sigma_records),
+            "sigma_min": float(sigma_values.min()),
+            "sigma_median": float(sigma_values.median()),
+            "sigma_max": float(sigma_values.max()),
+            "floor": math.exp(-6.0),
+            "training_graphs": int(motif_full_matrices.shape[0]),
+            "n_max": int(motif_full_matrices.shape[-1]),
+            "self_loops": bool(motif_self_loops),
+            "exclude_diagonal": bool(motif_exclude_diagonal),
+            "mask_padded_nodes": bool(args.motif_mask_padded_nodes),
+        }
+        motif_sigma_path = graph_save_dir / "motif_fixed_sigma.json"
+        with open(motif_sigma_path, "w", encoding="utf-8") as handle:
+            json.dump({"summary": motif_sigma_summary, "statistics": motif_sigma_records}, handle, indent=2)
+        sigma_message = (
+            "MOTIF FIXED SIGMA (training spread): "
+            + " ".join(
+                f"{key}={value:.6g}" if isinstance(value, float) else f"{key}={value}"
+                for key, value in motif_sigma_summary.items()
+            )
+            + f" -> {motif_sigma_path}"
+        )
+        print(sigma_message)
+        logging.info(sigma_message)
+        zero_spread_rows = [
+            (record["index"], record["rule_index"], record["value_index"])
+            for record in motif_sigma_records
+            if record["zero_spread"]
+        ]
+        if zero_spread_rows:
+            zero_message = (
+                f"MOTIF FIXED SIGMA: {len(zero_spread_rows)} statistics have the same target on every training "
+                f"graph and use the floor e^-6; (index, rule, value row), first 20: {zero_spread_rows[:20]}"
+            )
+            print(zero_message)
+            logging.info(zero_message)
     motif_training_uses_only_total_counts = bool(motif_group_objectives) and all(
         group.output_mode == 'total_count'
         for group in motif_group_objectives
@@ -3416,7 +3631,7 @@ if use_motif_loss:
     if sanity_check or sanity_check_only:
         counts, _, _ = represent_full_motif_matrices(
             full_matrices=motif_full_matrices,
-            matrix_mask=motif_full_matrix_mask,
+            matrix_mask=motif_counter_full_matrix_mask,
             output_mode='total_count',
         )
         list_graphs.motif_counts = counts
@@ -3738,8 +3953,10 @@ for epoch in range(start_epoch, epoch_number):
         org_adj_dgl = [dgl.from_scipy(graph) for graph in org_adj]
         org_adj_dgl = dgl.batch(org_adj_dgl).to(device)
         pos_wight = torch.true_divide(sum([x.shape[-1] ** 2 for x in subgraphs]) - subgraphs.sum(), subgraphs.sum())
-        
-        # added for feature decoding 
+        # The rule loss's likelihood bound (Route D) needs pos_weight >= 1 on every batch.
+        require_pos_weight_at_least_one(pos_wight, step)
+
+        # added for feature decoding
         # reconstructed_adj, prior_samples, post_mean, post_log_std, generated_kernel_val, reconstructed_adj_logit = model(
         (reconstructed_adj, prior_samples, post_mean, post_log_std, generated_kernel_val, reconstructed_adj_logit,
             node_feat_logits, edge_feat_logits) = model(
@@ -3845,6 +4062,7 @@ for epoch in range(start_epoch, epoch_number):
                     device=device,
                     node_counts=true_node_num if args.motif_mask_padded_nodes else None,
                     adj_is_logits=True,
+                    self_loops=None if motif_self_loops else False,
                 )
                 (
                     current_recon_full_matrices,
@@ -3855,6 +4073,10 @@ for epoch in range(start_epoch, epoch_number):
                     selected_rules_values=active_motif_rule_value_selection,
                     output_mode='full_matrix',
                 )
+                if motif_exclude_diagonal:
+                    current_recon_full_matrix_mask = exclude_square_diagonal(
+                        current_recon_full_matrix_mask
+                    )
                 if not torch.equal(
                     observed_motif_full_matrix_mask,
                     current_recon_full_matrix_mask,
@@ -3972,6 +4194,7 @@ for epoch in range(start_epoch, epoch_number):
                         device=device,
                         node_counts=true_node_num if args.motif_mask_padded_nodes else None,
                         adj_is_logits=True,
+                        self_loops=None if motif_self_loops else False,
                     )
                     hard_recon_counts = motif_counter.count_batch(
                         hard_recon_wrapper,

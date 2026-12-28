@@ -97,6 +97,29 @@ def pad_full_motif_matrix(
     return padded, valid_mask
 
 
+def exclude_square_diagonal(mask: torch.Tensor) -> torch.Tensor:
+    """Return a copy of an ``(M, N, N)`` mask without the ``u = v`` entries of square statistics.
+
+    ``pad_full_motif_matrix`` marks a statistic's natural ``H x W`` result as
+    valid. Only an ``N x N`` result (a chain whose two end variables range
+    over all nodes) has a result diagonal, where both end variables are bound
+    to the same node; ``N x 1``, ``1 x N`` and ``1 x 1`` results keep their
+    mask. Used by ``--motif_exclude_diagonal`` (Proposition 2 needs these
+    entries out of the comparison).
+    """
+    mask = mask.to(torch.bool).clone()
+    if mask.dim() != 3 or mask.shape[-1] != mask.shape[-2]:
+        raise ValueError(f"Expected an (M, N, N) motif mask, got {tuple(mask.shape)}.")
+    square = mask.reshape(mask.shape[0], -1).all(dim=1)
+    eye = torch.eye(mask.shape[-1], dtype=torch.bool, device=mask.device)
+    mask[square] = mask[square] & ~eye
+    if bool((mask.reshape(mask.shape[0], -1).sum(dim=1) == 0).any()):
+        raise ValueError(
+            "Excluding the result diagonal would leave a motif statistic without compared entries."
+        )
+    return mask
+
+
 def compute_row_column_marginals(
     result: torch.Tensor,
     n_max: int,

@@ -1,5 +1,6 @@
 """Group-specific motif representations and loss composition."""
 
+import math
 from dataclasses import dataclass, replace
 from typing import Dict, List, Optional
 
@@ -40,6 +41,9 @@ class MotifGroupObjective:
     weight: float
     edge_count_weight: float = 0.0
     histogram_spec: Optional[Dict[str, torch.Tensor]] = None
+    # One fixed log-sigma per motif of the group (--motif_sigma_mode fixed);
+    # None keeps the minibatch-calibrated sigma.
+    fixed_log_sigma: Optional[torch.Tensor] = None
 
     @property
     def num_motifs(self) -> int:
@@ -238,6 +242,71 @@ def calibrate_group_histogram_specs(
     return calibrated_groups
 
 
+def calibrate_group_fixed_sigmas(
+    observed_full_matrices: torch.Tensor,
+    full_matrix_mask: torch.Tensor,
+    groups: List[MotifGroupObjective],
+    min_log_sigma: float = -6.0,
+):
+    """Fix each motif's sigma to the training spread of its target (--motif_sigma_mode fixed).
+
+    For motif r with compared entries I_r (the final mask) over the G training graphs:
+
+        sigma_r = max( sqrt( 1/(G |I_r|) * sum_G sum_{a in I_r} (T_r(G)_a - mean_G T_r(G)_a)^2 ), e^min_log_sigma )
+
+    (centred per entry, population denominator, float64, one motif at a time so
+    large target tables are never converted whole). Spreads below the floor,
+    including zero spreads (the same target on every training graph), use the
+    floor e^-6 of the minibatch sigma and are reported; nonfinite spreads raise.
+    The same definition is used by the DeFoG+RG port.
+
+    Returns the groups with ``fixed_log_sigma`` set, and one record per motif
+    (in group order: the motif's index in the full motif dimension, its spread,
+    sigma, whether it was floored, and its number of compared entries).
+    Supports ``full_matrix`` / ``calibrated_gaussian`` groups only.
+    """
+    _validate_groups_against_motif_dimension(
+        groups,
+        observed_full_matrices.shape[1],
+    )
+    mask = full_matrix_mask.to(device="cpu", dtype=torch.bool)
+    floor = math.exp(float(min_log_sigma))
+    calibrated_groups, records = [], []
+    for group in groups:
+        if group.output_mode != "full_matrix" or group.loss_mode != "calibrated_gaussian":
+            raise ValueError(
+                "A fixed motif sigma supports full_matrix/calibrated_gaussian groups only; "
+                f"group {group.name!r} is {group.output_mode}/{group.loss_mode}."
+            )
+        log_sigmas = []
+        for motif in torch.nonzero(group.motif_mask.to("cpu", torch.bool)).flatten().tolist():
+            values = observed_full_matrices[:, motif].cpu()[:, mask[motif]].to(torch.float64)
+            centred = values - values.mean(dim=0, keepdim=True)
+            spread = float(centred.pow(2).mean().sqrt())
+            if not math.isfinite(spread):
+                raise ValueError(f"Nonfinite training spread for motif statistic {motif}.")
+            sigma = max(spread, floor)
+            log_sigmas.append(math.log(sigma))
+            records.append(
+                {
+                    "index": int(motif),
+                    "group": group.name,
+                    "spread": spread,
+                    "sigma": sigma,
+                    "floored": spread < floor,
+                    "zero_spread": spread == 0.0,
+                    "compared_entries": int(mask[motif].sum()),
+                }
+            )
+        calibrated_groups.append(
+            replace(
+                group,
+                fixed_log_sigma=torch.tensor(log_sigmas, dtype=torch.float32),
+            )
+        )
+    return calibrated_groups, records
+
+
 def restrict_to_nonzero_weight_motif_groups(
     groups: List[MotifGroupObjective],
 ):
@@ -359,6 +428,7 @@ def _compute_group_loss(
         observed_statistics=observed_statistics,
         predicted_statistics=predicted_statistics,
         valid_mask=predicted_mask,
+        fixed_log_sigma=group.fixed_log_sigma,
     )
 
 

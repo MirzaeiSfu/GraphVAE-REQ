@@ -2381,10 +2381,16 @@ class DataWrapper:
         edge_feature_info_mapping: Optional[Dict] = None,
         device:           str = 'cuda',
         node_counts=None,
+        self_loops: bool = True,
     ):
         """node_counts: optional true size of each graph (merged['num_nodes']). When given, padded positions are
         zeroed - edges, the A+I diagonal, node and edge attributes - so padded nodes add nothing to the real motif
-        counts, matching ReconstructedDataWrapper(node_counts=...) on the predicted side."""
+        counts, matching ReconstructedDataWrapper(node_counts=...) on the predicted side.
+
+        self_loops: True (default, the original behaviour) keeps the stored adjacency, which is A+I. False sets
+        the diagonal of the adjacency and of the edge attributes to 0, so the motif counts see no self-links
+        (--motif_self_loops false; ReconstructedDataWrapper(self_loops=False) does the same on the predicted
+        side). Only this counting view changes; the reconstruction targets of the base loss keep A+I."""
         self.device        = device
         self.relation_keys = relation_keys
 
@@ -2442,6 +2448,15 @@ class DataWrapper:
         else:
             self.all_edge          = None
             self.has_edge_features = False
+
+        # ── No self-links in the counting view (same convention as ReconstructedDataWrapper) ──
+        self.self_loops = bool(self_loops)
+        if not self.self_loops:
+            off_diagonal = 1.0 - torch.eye(N_max, dtype=stacked_adj.dtype).unsqueeze(0)  # (1, N_max, N_max)
+            stacked_adj = (stacked_adj * off_diagonal).pin_memory()
+            self.all_adj = {rk: stacked_adj for rk in relation_keys}
+            if self.all_edge is not None:
+                self.all_edge = [(edge * off_diagonal.unsqueeze(1)).pin_memory() for edge in self.all_edge]
 
         # ── Exclude padded nodes (same convention as ReconstructedDataWrapper) ──
         self.node_mask = None
@@ -2570,10 +2585,16 @@ class ReconstructedDataWrapper:
         device: str = 'cuda',
         node_counts=None,
         adj_is_logits=None,
+        self_loops=None,
     ):
         """adj_is_logits: True if reconstructed_adj holds logits (sigmoid is applied), False if it already holds
         probabilities. None keeps the old behaviour of guessing from the value range, which counts on raw logits if
         every logit happens to lie in [-0.01, 1.01]; callers should say which they pass.
+
+        self_loops: None (default, the original behaviour) uses the decoder's diagonal as it is. False sets the
+        diagonal of the adjacency and of the edge-attribute probabilities to 0, so the motif counts never read the
+        decoder's diagonal (no gradient reaches it from the motif loss); this matches DataWrapper(self_loops=False)
+        on the target side. True sets the adjacency diagonal to 1.
 
         node_counts: optional true number of nodes per graph (length B). Graphs are padded to N_max with the
         real nodes first, as in the training data. When given, every padded position gets zero edge, node-feature
@@ -2622,6 +2643,12 @@ class ReconstructedDataWrapper:
             # Evaluation-only hard view: threshold the decoded adjacency so the
             # motif counter sees the same discrete graph a human would inspect.
             adj_view = (adj_soft >= adj_threshold).to(adj_soft.dtype)
+
+        self.self_loops = self_loops
+        eye = None
+        if self_loops is not None:
+            eye = torch.eye(N, dtype=adj_view.dtype, device=adj_view.device).unsqueeze(0)  # (1, N, N)
+            adj_view = adj_view * (1.0 - eye) + (eye if self_loops else 0.0)
 
         self.all_adj = {rk: adj_view for rk in relation_keys}
 
@@ -2686,6 +2713,11 @@ class ReconstructedDataWrapper:
                             num_classes=edge_soft.shape[1],
                         ).permute(0, 3, 1, 2).to(edge_soft.dtype)
                     )
+
+            if self_loops is False:
+                # No self-links: the edge attributes of the diagonal are not read either.
+                off_diagonal = (1.0 - eye).unsqueeze(1)  # (1, 1, N, N)
+                edge_views = [edge * off_diagonal.to(edge.dtype) for edge in edge_views]
 
             # all_edge is a list of tensors, each (B, C_feature, N, N)
             self.all_edge = edge_views

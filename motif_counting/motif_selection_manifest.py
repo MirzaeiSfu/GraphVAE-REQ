@@ -109,6 +109,33 @@ def load_motif_selection_manifest(path: Path) -> Dict[str, Any]:
     return manifest
 
 
+def manifest_selection_signature(manifest: Mapping[str, Any]) -> list:
+    """The selected rows of a manifest, in order: what a run trains on.
+
+    ``training_value_index`` is left out: after a replay the rows are renumbered
+    0..k-1 while their content and order stay the same.
+    """
+    manifest = json.loads(json.dumps(_json_safe(manifest)))
+    return [
+        (
+            saved_rule["rule_index"],
+            saved_rule["rule"],
+            saved_rule["rule_source"],
+            saved_rule["value_columns"],
+            [entry["value_row"] for entry in saved_rule["values"]],
+        )
+        for saved_rule in manifest["selected_rules"]
+    ]
+
+
+def manifest_group_signature(manifest: Mapping[str, Any]) -> list:
+    """The active loss groups of a manifest without their weights (a run setting)."""
+    return [
+        (group["name"], int(group["motif_count"]), group["output_mode"], group["loss_mode"])
+        for group in manifest.get("active_groups", [])
+    ]
+
+
 def apply_motif_selection_manifest(
     counter: Any,
     manifest: Mapping[str, Any],
