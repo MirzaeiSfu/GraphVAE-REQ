@@ -1420,6 +1420,37 @@ parser.add_argument(
     )
 )
 parser.add_argument(
+    '--motif_probe_every',
+    type=int,
+    default=0,
+    help=(
+        'Motif-loss scale probe: every k optimizer steps (from --motif_probe_start, --motif_probe_count times) '
+        'print the gradient norms of the base loss and of the motif loss at unit weight, and their ratio. '
+        'A suggested weight is 0.1 x the median ratio. 0 (default) = off.'
+    )
+)
+parser.add_argument(
+    '--motif_probe_start',
+    type=int,
+    default=100,
+    help='First optimizer step probed by --motif_probe_every (default 100).'
+)
+parser.add_argument(
+    '--motif_probe_count',
+    type=int,
+    default=20,
+    help='Number of probes (default 20).'
+)
+parser.add_argument(
+    '--motif_probe_only',
+    type=str2bool,
+    default=False,
+    help=(
+        'With --motif_probe_every: compute the motif loss for the probe but leave it out of the optimized '
+        'loss, and stop the run after the last probe. Default false.'
+    )
+)
+parser.add_argument(
     '--motif_loss_only',
     type=str2bool,
     default=False,
@@ -1831,6 +1862,16 @@ if motif_sigma_mode not in ('calibrated', 'fixed'):
     raise ValueError(f"motif_sigma_mode must be 'calibrated' or 'fixed', got {motif_sigma_mode!r}.")
 motif_self_loops = str2bool(args.motif_self_loops)
 motif_exclude_diagonal = str2bool(args.motif_exclude_diagonal)
+motif_probe_every = int(args.motif_probe_every)
+motif_probe_start = int(args.motif_probe_start)
+motif_probe_count = int(args.motif_probe_count)
+motif_probe_only = str2bool(args.motif_probe_only)
+if motif_probe_every < 0 or motif_probe_start < 0 or motif_probe_count < 1:
+    raise ValueError("motif_probe_every and motif_probe_start must be >= 0 and motif_probe_count >= 1.")
+if motif_probe_only and motif_probe_every == 0:
+    raise ValueError("--motif_probe_only needs --motif_probe_every > 0.")
+if motif_probe_every > 0 and (not use_motif_loss or args.motif_loss_only):
+    raise ValueError("--motif_probe_every needs --motif_loss true and --motif_loss_only false.")
 if use_motif_loss:
     if motif_sigma_mode == 'fixed' and args.motif_sigma_detach:
         raise ValueError(
@@ -1940,6 +1981,13 @@ alpha_syntactic_literal_motif_loss = (
     if args.alpha_syntactic_literal_motif_loss is None
     else float(args.alpha_syntactic_literal_motif_loss)
 )
+if motif_probe_every > 0 and not (
+    math.isfinite(float(alpha_motif_loss)) and float(alpha_motif_loss) > 0.0
+):
+    raise ValueError(
+        "--motif_probe_every needs a finite alpha_motif_loss > 0: the probe divides the weighted "
+        "motif term by it to get the motif loss at unit weight."
+    )
 alpha_unit_relation_motif_loss = (
     0.0
     if unit_relation_motif_output_mode is None
@@ -3892,6 +3940,7 @@ if load_model == True:  # I used this in line code to load a model #TODO: fix it
 epoch = start_epoch - 1
 batch = 0
 batches_per_epoch = max(int(len(list_graphs.list_adjs) / train_batch_size), 1)
+motif_probe_records = []
 for epoch in range(start_epoch, epoch_number):
 
     if not tiny_overfit:
@@ -4251,6 +4300,95 @@ for epoch in range(start_epoch, epoch_number):
                     msg += (f" node_grad_real_norm={(g_node * node_m.unsqueeze(-1)).norm().item():.3e} "
                             f"node_grad_padded_maxabs={(g_node * (1 - node_m).unsqueeze(-1)).abs().max().item():.3e}")
                 print(msg, flush=True)
+
+        # Motif-loss scale probe (--motif_probe_every): gradient norms of the base loss and of
+        # the motif loss at unit weight, on this batch, before the optimizer step.
+        if motif_probe_every > 0:
+            base_loss_for_probe = (
+                kernel_cost + alpha_node_feat * node_feat_loss + alpha_edge_feat * edge_feat_loss
+            )
+            if (
+                len(motif_probe_records) < motif_probe_count
+                and step >= motif_probe_start
+                and (step - motif_probe_start) % motif_probe_every == 0
+            ):
+                probe_params = [p for p in model.parameters() if p.requires_grad]
+                base_grads = torch.autograd.grad(
+                    base_loss_for_probe, probe_params, retain_graph=True, allow_unused=True
+                )
+                # The motif term at unit weight: the weighted term divided by alpha_motif_loss
+                # (group weights relative to it are kept).
+                rule_loss_unit = weighted_motif_loss_term / alpha_motif_loss
+                rule_grads = torch.autograd.grad(
+                    rule_loss_unit, probe_params, retain_graph=True, allow_unused=True
+                )
+
+                def _grad_norm(grads):
+                    return math.sqrt(sum(float(g.detach().double().pow(2).sum()) for g in grads if g is not None))
+
+                base_grad_norm = _grad_norm(base_grads)
+                rule_grad_norm = _grad_norm(rule_grads)
+                # A probe is usable only when both norms are finite and positive.
+                probe_valid = all(math.isfinite(v) and v > 0.0 for v in (base_grad_norm, rule_grad_norm))
+                probe_ratio = base_grad_norm / rule_grad_norm if probe_valid else None
+                if probe_ratio is not None and not (math.isfinite(probe_ratio) and probe_ratio > 0.0):
+                    probe_valid, probe_ratio = False, None
+                motif_probe_records.append(
+                    {
+                        "step": int(step),
+                        "epoch": int(epoch + 1),
+                        "base_loss": float(base_loss_for_probe.detach()),
+                        "rule_loss_unit": float(rule_loss_unit.detach()),
+                        "base_grad": base_grad_norm,
+                        "rule_grad_unit": rule_grad_norm,
+                        "ratio": probe_ratio,
+                        "valid": probe_valid,
+                    }
+                )
+                probe_message = (
+                    f"[motif-probe] step={step} epoch={epoch + 1} base_grad={base_grad_norm:.6g} "
+                    f"rule_grad_unit={rule_grad_norm:.6g} "
+                    + (f"ratio={probe_ratio:.6g}" if probe_valid else "ratio=invalid")
+                )
+                print(probe_message, flush=True)
+                logging.info(probe_message)
+                if len(motif_probe_records) == motif_probe_count:
+                    nonfinite_probes = sum(not record["valid"] for record in motif_probe_records)
+                    probe_median, probe_lambda = None, None
+                    if not nonfinite_probes:
+                        probe_median = float(np.median([record["ratio"] for record in motif_probe_records]))
+                        probe_lambda = float(f"{0.1 * probe_median:.2g}")
+                        if not (math.isfinite(probe_lambda) and probe_lambda > 0.0):
+                            nonfinite_probes, probe_median, probe_lambda = motif_probe_count, None, None
+                    probe_summary = {
+                        "probes": motif_probe_records,
+                        "median_ratio": probe_median,
+                        "lambda_0p1_median": probe_lambda,
+                        "rule": "lambda = 0.1 x median(||grad base|| / ||grad rule at unit weight||), 2 significant digits",
+                        "probe_every": motif_probe_every,
+                        "probe_start": motif_probe_start,
+                        "probe_only": motif_probe_only,
+                    }
+                    with open(graph_save_dir / "motif_probe.json", "w", encoding="utf-8") as handle:
+                        json.dump(probe_summary, handle, indent=2)
+                    if nonfinite_probes:
+                        probe_message = (
+                            f"[motif-probe] done: {nonfinite_probes} of {motif_probe_count} probes are invalid "
+                            "(a gradient norm or the result not finite and positive); no lambda recommended -> "
+                            f"{graph_save_dir / 'motif_probe.json'}"
+                        )
+                    else:
+                        probe_message = (
+                            f"[motif-probe] done: {motif_probe_count} probes, median ratio={probe_median:.6g}, "
+                            f"lambda = 0.1 x median = {probe_lambda:g} -> {graph_save_dir / 'motif_probe.json'}"
+                        )
+                    print(probe_message, flush=True)
+                    logging.info(probe_message)
+                    if motif_probe_only:
+                        sys.exit(2 if nonfinite_probes else 0)
+            if motif_probe_only:
+                # Measure only: the optimized loss leaves the motif term out.
+                loss = base_loss_for_probe
 
         hard_exact_match_count = int(hard_motif_exact_zero_per_graph.sum().item())
         hard_exact_match_total = int(hard_motif_exact_zero_per_graph.numel())
