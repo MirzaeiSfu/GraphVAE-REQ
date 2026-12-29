@@ -17,7 +17,7 @@ best_validation_mmd_metric: table3_priority
 beta: null
 bfsOrdering: true
 bfs_strategy: legacy_first_component
-checkpoint_interval_epochs: 0
+checkpoint_interval_epochs: 1000
 correct_reparameterization: true
 data_dir: null
 database_name: grid_undir_feat_snap_7a58e6_multi_linkcorr

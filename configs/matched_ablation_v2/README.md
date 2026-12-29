@@ -30,6 +30,7 @@ Every v2 config is generated from the `graphvae_rg` config of
 | `motif_sigma_detach` | (false) | `false` | A fixed sigma has no gradient anyway; `true` is rejected with a fixed sigma. |
 | `motif_selection_manifest` | (none) | `manifests/<DATASET>.json` | Replay the rule rows of the existing GraphVAE+RG runs (the rows DeFoG+RG v2 used) instead of pruning: with self-links off, pruning would see other counts and select other rows. The run checks that it trains on exactly these rows, in order, and writes its own manifest. |
 | `motif_cache_dir`, `dataset_cache_dir` | various machines | Solar paths of `configs/sigmadetach_runs` | All 36 runs are meant for Solar. |
+| `checkpoint_interval_epochs` | GRID, TRIANGULAR_GRID, LOBSTER `0` (others `1000`) | `1000` in both training arms (probes unchanged) | A preempted, requeued job resumes from its latest `training_state_epoch_*.pt` instead of starting again (added 2026-12-29, after the first campaign; see "Running (Solar)"). Saving reads the RNG state and the data order but does not change them, so training is unchanged. About 1.1 GB per GRID checkpoint (277 MB model + training state), 20 per run. |
 | `graph_save_path`, `run_label` | v1 run folders | `/home/mirzaei/MATCHED_V2_20261228/runs/<DATASET>/<arm>/seed_<k>` | New folders; `resume_from_latest_checkpoint: true` then resumes a preempted job from its own checkpoint, never from a v1 run. |
 
 The rule arm sets both motif alphas to the dataset's lambda from
@@ -97,10 +98,19 @@ python main.py --config configs/matched_ablation_v2/<DATASET>/graphvae_rg/seed_<
 ```
 
 Use the same partition and GPU type for both arms of a pair (the v1 Solar jobs
-used `cs-gpu-research`, `gpu:l40s:1`, 64 GB).
+and the first v2 campaign used `cs-gpu-research`, `gpu:l40s:1`, 64 GB, with
+`--requeue`).
+
+Preemption: `cs-gpu-research` is preemptible (`PreemptMode=REQUEUE`, no grace
+time); a requeued job reruns `main.py` with the same config, which resumes from
+the run folder's latest training-state checkpoint (every 1000 epochs, see the
+table). `schulte-lab-long` (cs-venus-09/13, A40, up to 7 days) is not
+preemptible: put a new long pair there with **both** arms on `gpu:a40:1`. A
+rerun of one run of an existing pair keeps the pair's GPU type (L40S) and
+relies on the checkpoints.
 
 ## Status
 
-The six probes ran (table above); short smoke runs of both arms checked the
-replay, the sigma tables and the best-validation-MMD checkpoint. None of the
-36 runs has been started.
+The six probes ran (table above). The 36 runs of the first campaign ran on
+Solar from 2026-12-28 at `d36dd6e` (`checkpoint_interval_epochs: 0` for GRID,
+TRIANGULAR_GRID and LOBSTER, so their preempted jobs started again).

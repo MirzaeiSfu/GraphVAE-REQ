@@ -11,6 +11,11 @@ new settings, so a pair still differs only in the motif objective:
     motif_sigma_detach: false              (a fixed sigma has no gradient)
     motif_selection_manifest: ...          replay the rows the earlier GraphVAE+RG run (and DeFoG+RG) used
 
+Both training arms also save a training-state checkpoint every 1000 epochs where
+the source config saves none (GRID, TRIANGULAR_GRID, LOBSTER had 0), so that a
+preempted, requeued job resumes instead of starting again. Saving does not touch
+the training RNG or the data order, so it does not change what is trained.
+
 The cache paths are the Solar paths of configs/sigmadetach_runs, the one
 machine where the motif caches of all six datasets exist (the v1 pairs point at
 four different machines); on another machine pass --motif_cache_dir and
@@ -54,6 +59,9 @@ MANIFEST_SHA256 = {
     "PROTEINS": "5ad063afb8ac644c0276385a429af333ff10c015108b300e540133ea68b23ab3",
     "IMDB_HETERO": "85688d6aa919efd911cb6f6a9b632e69a44b31c6ebbf340535360a4ccc052957",
 }
+
+# Training arms: periodic training-state checkpoints where the source config has none.
+CHECKPOINT_INTERVAL_EPOCHS = "1000"
 
 PROBE_SETTINGS = {
     "alpha_motif_loss": "1.0",
@@ -109,6 +117,8 @@ def make_config(dataset: str, seed: int, arm: str, lam: float | None) -> str:
     caches = read_values(REPO / CACHE_SOURCE.format(dataset=dataset, seed=seed))
     overrides = dict(v2_settings(dataset))
     overrides.update({key: caches[key] for key in CACHE_KEYS})
+    if arm != "probe" and checkpoint_interval(read_values(source)) == 0:
+        overrides["checkpoint_interval_epochs"] = CHECKPOINT_INTERVAL_EPOCHS
     if arm == "graphvae_rg":
         overrides["alpha_motif_loss"] = repr(float(lam))
         overrides["alpha_syntactic_literal_motif_loss"] = repr(float(lam))
@@ -152,10 +162,20 @@ def load_lambdas(path: Path) -> dict[str, float] | None:
     return lambdas
 
 
+def checkpoint_interval(values: dict[str, str]) -> int:
+    """checkpoint_interval_epochs as main.py reads it (int(), 0 when absent); the YAML may quote it."""
+    return int(values.get("checkpoint_interval_epochs", "0").strip("'\""))
+
+
 def check_v2_keys(values: dict[str, str], dataset: str, where: str) -> None:
     for key, value in v2_settings(dataset).items():
         if values.get(key) != value:
             raise SystemExit(f"{where}: {key} is {values.get(key)!r}, expected {value!r}")
+
+
+def check_resumable(values: dict[str, str], where: str) -> None:
+    if checkpoint_interval(values) <= 0:
+        raise SystemExit(f"{where}: checkpoint_interval_epochs must be > 0 so that a preempted run resumes")
 
 
 def check_pair(out_root: Path, dataset: str, seed: int) -> list[str]:
@@ -165,6 +185,7 @@ def check_pair(out_root: Path, dataset: str, seed: int) -> list[str]:
         raise SystemExit(f"{dataset} seed {seed}: key sets differ: {sorted(set(rg) ^ set(base))}")
     check_v2_keys(rg, dataset, f"{dataset} graphvae_rg seed {seed}")
     check_v2_keys(base, dataset, f"{dataset} graphvae seed {seed}")
+    check_resumable(rg, f"{dataset} graphvae_rg seed {seed}")
     if rg.get("motif_loss") != "true":
         raise SystemExit(f"{dataset} graphvae_rg seed {seed}: motif_loss is {rg.get('motif_loss')!r}, expected 'true'")
     return sorted(k for k in rg if rg[k] != base[k])
@@ -174,6 +195,7 @@ def check_baseline_and_probe(out_root: Path, dataset: str) -> None:
     for seed in SEEDS:
         base = read_values(out_root / dataset / "graphvae" / f"seed_{seed}.yaml")
         check_v2_keys(base, dataset, f"{dataset} graphvae seed {seed}")
+        check_resumable(base, f"{dataset} graphvae seed {seed}")
         for key, value in MOTIF_OFF.items():
             if base.get(key) != value:
                 raise SystemExit(f"{dataset} graphvae seed {seed}: {key} is {base.get(key)!r}, expected {value!r}")
