@@ -57,6 +57,14 @@ from motif_counting.motif_store import (
     get_motif_pickle_path,
 )
 from motif_counting.motif_counter import RelationalMotifCounter
+from motif_counting.lagged_sigma import (
+    LAGGED_SIGMA_MODES,
+    LaggedResidualScale,
+    lagged_state_from_payload,
+    lagged_state_to_payload,
+    sigma_summary,
+    with_log_sigma,
+)
 from motif_counting.motif_loss_utils import (
     compute_hard_motif_metrics,
     get_motif_temperature,
@@ -536,6 +544,7 @@ def save_training_state_checkpoint(
     best_validation_mmd_score,
     best_validation_mmd_metadata,
     list_graphs,
+    extra_state=None,
 ):
     checkpoint_path = Path(checkpoint_path)
     checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
@@ -556,6 +565,12 @@ def save_training_state_checkpoint(
     }
     if hasattr(list_graphs, "get_order_ids"):
         payload["list_graphs_order_ids"] = list_graphs.get_order_ids()
+    if extra_state:
+        # Optional entries (lagged motif sigma, second checkpoint selector); absent by default.
+        overlap = set(extra_state) & set(payload)
+        if overlap:
+            raise ValueError(f"extra_state would overwrite training-state keys: {sorted(overlap)}")
+        payload.update(extra_state)
 
     tmp_path = checkpoint_path.with_name(checkpoint_path.name + ".tmp")
     torch.save(payload, str(tmp_path))
@@ -1085,6 +1100,25 @@ parser.add_argument(
         "reproduction; pass true only for corrected model runs."
     ),
 )
+parser.add_argument(
+    '--grad_clip_norm',
+    type=float,
+    default=0.0,
+    help=(
+        "Clip the total gradient norm to this value before each optimizer step "
+        "(torch.nn.utils.clip_grad_norm_); the batch log line then also shows the "
+        "norm before clipping. 0 (default) disables clipping, as in the original code."
+    ),
+)
+parser.add_argument(
+    '--log_grad_norm',
+    type=str2bool,
+    default=False,
+    help=(
+        "Log the total gradient norm of every step (read-only; gradients are not changed). "
+        "With --grad_clip_norm > 0 the norm before clipping is logged instead. Default false."
+    ),
+)
 
 #===============================
 # Experiment arguments
@@ -1246,14 +1280,19 @@ parser.add_argument(
 parser.add_argument(
     '--motif_sigma_mode',
     type=str,
-    choices=['calibrated', 'fixed'],
+    choices=['calibrated', 'fixed', 'lagged', 'lagged_centered'],
     default='calibrated',
     help=(
         'calibrated (default, the original behaviour): sigma of the calibrated_gaussian motif loss is the '
         'minibatch RMSE (soft floor e^-6). fixed: one sigma per motif statistic, the training spread of its '
         'target (per-entry centred, over the final mask, floor e^-6), computed once before training, frozen, '
         'and written to motif_fixed_sigma.json in the run folder. Supports full_matrix/calibrated_gaussian '
-        'groups only; a fixed sigma has no gradient, so use it with --motif_sigma_detach false.'
+        'groups only; a fixed sigma has no gradient, so use it with --motif_sigma_detach false. '
+        'lagged: sigma per statistic = RMS of the residuals T(G) - T(P) over all graphs and compared entries of '
+        'the previous epoch (soft floor e^-6, i.e. RMS + e^-6), held fixed for the epoch; the first epoch uses '
+        'the minibatch sigma. lagged_centered: the same with each entry centred on its mean over the epoch '
+        '(the training-spread formula applied to residuals). Both need --motif_sigma_detach true '
+        '(motif_counting/lagged_sigma.py).'
     )
 )
 parser.add_argument(
@@ -1663,6 +1702,20 @@ parser.add_argument(
     )
 )
 parser.add_argument(
+    '--keep_best_validation_base_loss',
+    default=False,
+    type=str2bool,
+    help=(
+        'Second checkpoint selector (default false = not used): at every validation round also compute the '
+        'base loss (kernel_cost + weighted node/edge feature losses, i.e. the training loss without the rule '
+        'term) on the validation graphs, keep the checkpoint with the lowest value '
+        '(best_validation_base_loss_model, best_validation_base_loss.json), and after the usual final '
+        'evaluation evaluate it too, into the subfolder final_eval_best_validation_base_loss/. The pass draws '
+        'its own latent samples; the random state is saved and restored around it, so the training '
+        'trajectory is unchanged. Needs the paper_70_10_20 split.'
+    )
+)
+parser.add_argument(
     '--save_validation_checkpoints',
     default=False,
     type=str2bool,
@@ -1858,8 +1911,10 @@ set_motif_sigma_detach(args.motif_sigma_detach)
 print(f"[MotifLoss] calibrated Gaussian sigma detached: {bool(args.motif_sigma_detach)}")
 # Options for the theory-consistent rule loss (all default to the original behaviour).
 motif_sigma_mode = str(args.motif_sigma_mode)
-if motif_sigma_mode not in ('calibrated', 'fixed'):
-    raise ValueError(f"motif_sigma_mode must be 'calibrated' or 'fixed', got {motif_sigma_mode!r}.")
+if motif_sigma_mode not in ('calibrated', 'fixed') + LAGGED_SIGMA_MODES:
+    raise ValueError(
+        f"motif_sigma_mode must be one of calibrated, fixed, lagged, lagged_centered; got {motif_sigma_mode!r}."
+    )
 motif_self_loops = str2bool(args.motif_self_loops)
 motif_exclude_diagonal = str2bool(args.motif_exclude_diagonal)
 motif_probe_every = int(args.motif_probe_every)
@@ -1876,6 +1931,11 @@ if use_motif_loss:
     if motif_sigma_mode == 'fixed' and args.motif_sigma_detach:
         raise ValueError(
             "--motif_sigma_mode fixed has no gradient through sigma; set --motif_sigma_detach false."
+        )
+    if motif_sigma_mode in LAGGED_SIGMA_MODES and not args.motif_sigma_detach:
+        raise ValueError(
+            f"--motif_sigma_mode {motif_sigma_mode} holds sigma fixed from the second epoch on and uses the "
+            "detached minibatch sigma in the first epoch; set --motif_sigma_detach true."
         )
     if not motif_self_loops and not args.motif_selection_manifest:
         raise ValueError(
@@ -2043,8 +2103,11 @@ plot_testGraphs = args.plot_testGraphs
 ideal_Evalaution = args.ideal_Evalaution
 keep_best_validation_mmd = args.keep_best_validation_mmd
 best_validation_mmd_metric = args.best_validation_mmd_metric
+keep_best_validation_base_loss = bool(args.keep_best_validation_base_loss)
 save_validation_checkpoints = args.save_validation_checkpoints
 checkpoint_interval_epochs = max(0, int(args.checkpoint_interval_epochs))
+grad_clip_norm = max(0.0, float(args.grad_clip_norm))
+log_grad_norm = bool(args.log_grad_norm)
 resume_from_latest_checkpoint = args.resume_from_latest_checkpoint
 third_party_eval = args.third_party_eval
 skip_final_evaluation = args.skip_final_evaluation
@@ -2130,6 +2193,11 @@ best_validation_mmd_model_path = graph_save_dir / "best_validation_mmd_model"
 best_validation_mmd_metadata_path = graph_save_dir / "best_validation_mmd.json"
 best_validation_mmd_score = float("inf")
 best_validation_mmd_metadata = None
+best_validation_base_loss_model_path = graph_save_dir / "best_validation_base_loss_model"
+best_validation_base_loss_metadata_path = graph_save_dir / "best_validation_base_loss.json"
+best_validation_base_loss_eval_dir = graph_save_dir / "final_eval_best_validation_base_loss"
+best_validation_base_loss_score = float("inf")
+best_validation_base_loss_metadata = None
 resume_checkpoint_path = (
     find_latest_training_state_checkpoint(graph_save_dir)
     if resume_from_latest_checkpoint
@@ -3356,6 +3424,10 @@ else:
 #region Motif Loss Setup: build motif store and canonical full-matrix targets
 # Every group-specific representation is derived later from these same targets.
 motif_group_objectives = []
+# --motif_sigma_mode lagged / lagged_centered: the accumulator and the sigma in force for the epoch.
+motif_lagged_scale = None
+motif_lagged_log_sigma = None
+motif_lagged_log_sigma_source_epoch = None
 motif_training_uses_only_total_counts = False
 active_motif_rule_value_selection = None
 if use_motif_loss:
@@ -3504,12 +3576,12 @@ if use_motif_loss:
             for group in motif_group_objectives
         ],
     )
-    if motif_exclude_diagonal or motif_sigma_mode == 'fixed':
+    if motif_exclude_diagonal or motif_sigma_mode in ('fixed',) + LAGGED_SIGMA_MODES:
         for group in motif_group_objectives:
             if group.output_mode != 'full_matrix' or group.loss_mode != 'calibrated_gaussian' \
                     or group.edge_count_weight != 0.0:
                 raise ValueError(
-                    "--motif_exclude_diagonal and --motif_sigma_mode fixed support full_matrix/"
+                    "--motif_exclude_diagonal and --motif_sigma_mode fixed/lagged support full_matrix/"
                     f"calibrated_gaussian groups without an edge-count term only; group {group.name!r} is "
                     f"{group.output_mode}/{group.loss_mode} (edge_count_weight={group.edge_count_weight})."
                 )
@@ -3661,6 +3733,14 @@ if use_motif_loss:
             )
             print(zero_message)
             logging.info(zero_message)
+    if motif_sigma_mode in LAGGED_SIGMA_MODES:
+        motif_lagged_scale = LaggedResidualScale(centered=(motif_sigma_mode == 'lagged_centered'))
+        lagged_message = (
+            f"MOTIF LAGGED SIGMA: mode={motif_sigma_mode}; epoch 1 uses the detached minibatch sigma, every "
+            "later epoch the residual scale of the previous epoch (soft floor e^-6), held fixed for the epoch"
+        )
+        print(lagged_message)
+        logging.info(lagged_message)
     motif_training_uses_only_total_counts = bool(motif_group_objectives) and all(
         group.output_mode == 'total_count'
         for group in motif_group_objectives
@@ -3889,6 +3969,30 @@ if resume_checkpoint_path is not None:
         "best_validation_mmd_metadata",
         best_validation_mmd_metadata,
     )
+    if keep_best_validation_base_loss:
+        best_validation_base_loss_score = float(
+            training_state.get("best_validation_base_loss_score", best_validation_base_loss_score)
+        )
+        best_validation_base_loss_metadata = training_state.get(
+            "best_validation_base_loss_metadata",
+            best_validation_base_loss_metadata,
+        )
+    if motif_lagged_scale is not None:
+        resumed_next_epoch = int(training_state.get("next_epoch", int(training_state.get("epoch", -1)) + 1))
+        lagged_payload = training_state.get("motif_lagged_sigma")
+        if lagged_payload is not None:
+            motif_lagged_log_sigma = lagged_state_from_payload(lagged_payload, motif_sigma_mode)
+            motif_lagged_log_sigma_source_epoch = int(lagged_payload["source_epoch_1_based"])
+            if motif_lagged_log_sigma_source_epoch != resumed_next_epoch:
+                raise RuntimeError(
+                    f"The checkpoint's lagged sigma comes from epoch {motif_lagged_log_sigma_source_epoch}, "
+                    f"but training resumes after epoch {resumed_next_epoch}."
+                )
+        elif resumed_next_epoch > 0:
+            # Never fall back to a fresh calibration: the run would silently change its loss.
+            raise RuntimeError(
+                f"--motif_sigma_mode {motif_sigma_mode}: the checkpoint {resume_checkpoint_path} has no lagged sigma."
+            )
     saved_order_ids = training_state.get("list_graphs_order_ids")
     if saved_order_ids is not None and hasattr(list_graphs, "restore_order_ids"):
         list_graphs.restore_order_ids(saved_order_ids)
@@ -3935,6 +4039,126 @@ if load_model == True:  # I used this in line code to load a model #TODO: fix it
 #endregion
 
 #=========================================================================================
+# Second checkpoint selector (--keep_best_validation_base_loss): the base loss on the
+# validation graphs. Built from copies of the validation adjacencies, because Datasets
+# rewrites the list it is given (it adds self-loops) and val_adj is the MMD reference.
+validation_base_loss_graphs = None
+if keep_best_validation_base_loss:
+    if task != "graphGeneration" or tiny_overfit:
+        raise ValueError("--keep_best_validation_base_loss needs task graphGeneration and no tiny_overfit.")
+    if split_mode != "paper_70_10_20":
+        raise ValueError("--keep_best_validation_base_loss needs the paper_70_10_20 split (a separate validation set).")
+    if subgraphSize is not None:
+        raise ValueError("--keep_best_validation_base_loss supports whole-graph training (subgraphSize None) only.")
+    _rng_state_before_val_setup = get_training_rng_state()
+
+    def _adjacency_fingerprint(adjs):
+        return [(a.shape, int(a.nnz), float(a.sum())) for a in adjs]
+
+    _val_fingerprint = _adjacency_fingerprint(val_adj)
+    _val_x = _cache.get("list_x_val")
+    _val_noh = _cache.get("list_noh_val")
+    _val_eoh = _cache.get("list_eoh_val")
+    if _val_x is None:
+        _val_x = [None] * len(val_adj)
+    _too_large = [i for i, a in enumerate(val_adj) if a.shape[0] > list_graphs.max_num_nodes]
+    if _too_large:
+        raise ValueError(
+            f"{len(_too_large)} validation graphs have more nodes than the decoder's {list_graphs.max_num_nodes}; "
+            "the validation base loss would silently drop them."
+        )
+    validation_base_loss_graphs = Datasets(
+        [a.copy() for a in val_adj],
+        self_for_none,
+        list(_val_x),
+        None,
+        Max_num=list_graphs.max_num_nodes,
+        set_diag_of_isol_Zer=list_graphs.set_diag_of_isol_Zer,
+        list_node_onehot=list(_val_noh) if _val_noh is not None else None,
+        list_edge_onehot=list(_val_eoh) if _val_eoh is not None else None,
+    )
+    if len(validation_base_loss_graphs.list_adjs) != len(val_adj):
+        raise RuntimeError("The validation base-loss set lost graphs.")
+    if validation_base_loss_graphs.feature_size != list_graphs.feature_size:
+        raise RuntimeError(
+            f"Validation input features have size {validation_base_loss_graphs.feature_size}, "
+            f"training features {list_graphs.feature_size}."
+        )
+    validation_base_loss_graphs.processALL(self_for_none=self_for_none)
+    _val_graph_features, _ = get_subGraph_features(validation_base_loss_graphs.get_adj_list(), None, kernel_model)
+    validation_base_loss_graphs.set_features(_val_graph_features)
+    # Training sets the padded adjacency diagonal to 1 in place on its first pass over each
+    # graph (the encoder input), so from the second epoch on its targets carry it too; use
+    # that steady state for the validation graphs from the first round on.
+    for _adj in validation_base_loss_graphs.adj_s:
+        _adj.setdiag(1)
+    if _adjacency_fingerprint(val_adj) != _val_fingerprint:
+        raise RuntimeError("Building the validation base-loss set changed val_adj.")
+    restore_training_rng_state(_rng_state_before_val_setup)
+    _val_setup_message = (
+        f"VALIDATION BASE-LOSS SELECTOR: {len(validation_base_loss_graphs.list_adjs)} validation graphs, "
+        f"padded to {validation_base_loss_graphs.max_num_nodes} nodes; checkpoint "
+        f"{best_validation_base_loss_model_path}"
+    )
+    print(_val_setup_message)
+    logging.info(_val_setup_message)
+
+
+def compute_validation_base_loss():
+    """Base loss (no rule term) on the validation graphs, graph-weighted mean over chunks.
+
+    Same terms and weights as the training loss without the motif term. Runs under
+    no_grad in eval mode; the caller saves and restores the random state.
+    """
+    totals = {"base": 0.0, "kernel_cost": 0.0, "bce": 0.0, "kl": 0.0}
+    graphs_seen = 0
+    num_val = len(validation_base_loss_graphs.list_adjs)
+    with torch.no_grad():
+        for v_from in range(0, num_val, train_batch_size):
+            v_to = min(v_from + train_batch_size, num_val)
+            v_adj, v_x, v_node_num, v_sub_idx, v_kernel_val = validation_base_loss_graphs.get__(
+                v_from, v_to, self_for_none, bfs=None
+            )
+            v_true_node_num = list(v_node_num)
+            v_node_oh, v_edge_oh, _ = validation_base_loss_graphs.get_feature_targets(v_from, v_to)
+            v_x = torch.cat(v_x)
+            v_x = v_x.reshape(-1, v_x.shape[-1])
+            _, v_subgraphs = get_subGraph_features(v_adj, None, None)
+            v_batch_size = [len(v_adj), v_adj[0].shape[0]]
+            v_dgl = dgl.batch([dgl.from_scipy(graph) for graph in v_adj]).to(device)
+            v_pos_weight = torch.true_divide(
+                sum([x.shape[-1] ** 2 for x in v_subgraphs]) - v_subgraphs.sum(), v_subgraphs.sum()
+            )
+            (v_rec, _, v_mean, v_log_std, v_kernel, v_logit, v_node_logits, v_edge_logits) = model(
+                v_dgl, v_x.to(device), v_batch_size, v_sub_idx
+            )
+            v_kl, v_bce, _, v_kernel_cost, _, _ = OptimizerVAE(
+                v_rec, v_kernel, v_subgraphs.to(device), [val.to(device) for val in v_kernel_val],
+                v_log_std, v_mean, alpha, v_logit, v_pos_weight, 2,
+            )
+            v_base = v_kernel_cost
+            if alpha_node_feat > 0 and v_node_logits is not None:
+                v_base = v_base + alpha_node_feat * compute_true_node_feat_loss(
+                    node_feat_logits=v_node_logits,
+                    target_node_onehot=torch.stack([torch.as_tensor(t) for t in v_node_oh]).to(device),
+                    true_node_num=v_true_node_num,
+                )
+            if alpha_edge_feat > 0 and v_edge_logits is not None:
+                v_base = v_base + alpha_edge_feat * compute_true_edge_feat_loss(
+                    edge_feat_logits=v_edge_logits,
+                    target_edge_onehot=torch.stack([torch.as_tensor(t) for t in v_edge_oh]).to(device),
+                    true_node_num=v_true_node_num,
+                )
+            weight = len(v_adj)
+            totals["base"] += float(v_base) * weight
+            totals["kernel_cost"] += float(v_kernel_cost) * weight
+            totals["bce"] += float(v_bce) * weight
+            totals["kl"] += float(v_kl) * weight
+            graphs_seen += weight
+    return {key: value / graphs_seen for key, value in totals.items()}, graphs_seen
+
+
+#=========================================================================================
 # %% Training loop
 #region Training loop
 epoch = start_epoch - 1
@@ -3942,6 +4166,19 @@ batch = 0
 batches_per_epoch = max(int(len(list_graphs.list_adjs) / train_batch_size), 1)
 motif_probe_records = []
 for epoch in range(start_epoch, epoch_number):
+
+    if motif_lagged_scale is not None:
+        # Epoch 1: the detached minibatch sigma. Later epochs: the previous epoch's residual scale.
+        if epoch == 0:
+            motif_group_objectives = with_log_sigma(motif_group_objectives, None)
+        else:
+            if motif_lagged_log_sigma is None or motif_lagged_log_sigma_source_epoch != epoch:
+                raise RuntimeError(
+                    f"Epoch {epoch + 1} needs the lagged sigma of epoch {epoch}, "
+                    f"found {motif_lagged_log_sigma_source_epoch}."
+                )
+            motif_group_objectives = with_log_sigma(motif_group_objectives, motif_lagged_log_sigma)
+        motif_lagged_scale.reset()
 
     if not tiny_overfit:
         list_graphs.shuffle()
@@ -4068,6 +4305,8 @@ for epoch in range(start_epoch, epoch_number):
         unit_relation_motif_loss = torch.tensor(0.0, device=device)
         unit_relation_edge_count_loss = torch.tensor(0.0, device=device)
         weighted_motif_loss_term = torch.tensor(0.0, device=device)
+        motif_lagged_std_mse_max = None
+        motif_lagged_std_mse_argmax = None
         hard_threshold_sweep_summary = None
         motif_temperature = get_motif_temperature(
             epoch=epoch,
@@ -4095,6 +4334,10 @@ for epoch in range(start_epoch, epoch_number):
                     matrix_mask=observed_motif_full_matrix_mask,
                     output_mode='total_count',
                 )
+
+            # The counts of the last call below (the temperature guard may call twice);
+            # the lagged sigma accumulates the accepted call only.
+            motif_last_counts = {}
 
             def motif_losses_at_temperature(current_motif_temperature):
                 current_recon_wrapper = ReconstructedDataWrapper(
@@ -4134,6 +4377,8 @@ for epoch in range(start_epoch, epoch_number):
                         "Observed and reconstructed full motif matrix masks "
                         "do not match."
                     )
+                motif_last_counts["predicted"] = current_recon_full_matrices
+                motif_last_counts["mask"] = current_recon_full_matrix_mask
                 grouped_loss = compute_grouped_motif_loss(
                     observed_full_matrices=observed_motif_full_matrices,
                     predicted_full_matrices=current_recon_full_matrices,
@@ -4221,6 +4466,23 @@ for epoch in range(start_epoch, epoch_number):
                         weighted_motif_loss_term,
                     ) = motif_losses_at_temperature(motif_temperature)
                 adaptive_motif_temperature = motif_temperature
+
+            if motif_lagged_scale is not None:
+                motif_batch_mse = motif_lagged_scale.update(
+                    observed_full_matrices=observed_motif_full_matrices,
+                    predicted_full_matrices=motif_last_counts["predicted"],
+                    full_matrix_mask=motif_last_counts["mask"],
+                    groups=motif_group_objectives,
+                )
+                if motif_lagged_log_sigma is not None and epoch > 0:
+                    # Batch MSE over the sigma^2 in force: about 1 on an ordinary batch, large on a spike.
+                    motif_std_mse = torch.cat([
+                        motif_batch_mse[group.name]
+                        / torch.exp(2.0 * motif_lagged_log_sigma[group.name].to(torch.float64))
+                        for group in motif_group_objectives
+                    ])
+                    motif_lagged_std_mse_max = float(motif_std_mse.max())
+                    motif_lagged_std_mse_argmax = int(motif_std_mse.argmax())
 
             if motif_training_uses_only_total_counts:
                 # The hard wrapper thresholds adjacency and converts categorical
@@ -4446,6 +4708,16 @@ for epoch in range(start_epoch, epoch_number):
             min_loss = loss.item()
             torch.save(model.state_dict(), "model")
         # torch.nn.utils.clip_grad_norm(model.parameters(),  1.0044e-05)
+        grad_norm_before_clip = None
+        grad_norm_logged = None
+        if grad_clip_norm > 0.0:
+            grad_norm_before_clip = float(torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip_norm))
+        elif log_grad_norm:
+            # Read-only total 2-norm, the same quantity clip_grad_norm_ reports; gradients are untouched.
+            with torch.no_grad():
+                _grads = [p.grad.detach() for p in model.parameters() if p.grad is not None]
+                grad_norm_logged = float(torch.norm(torch.stack([torch.norm(g, 2.0) for g in _grads]), 2.0)) \
+                    if _grads else 0.0
         optimizer.step()
 
         if (step + 1) % visulizer_step == 0 or final_epoch_validation_step:
@@ -4558,6 +4830,48 @@ for epoch in range(start_epoch, epoch_number):
                     print(checkpoint_message)
                     logging.info(checkpoint_message)
 
+                if validation_base_loss_graphs is not None:
+                    # Own latent samples: save and restore the random state so the training
+                    # trajectory (and the MMD rounds) are the same as without this selector.
+                    _rng_state_before_val_loss = get_training_rng_state()
+                    val_base_losses, val_base_graphs = compute_validation_base_loss()
+                    restore_training_rng_state(_rng_state_before_val_loss)
+                    val_base_message = (
+                        f"[val-base-loss] epoch={epoch + 1} batch={batch} step={step} "
+                        f"base={val_base_losses['base']:.6f} kernel_cost={val_base_losses['kernel_cost']:.6f} "
+                        f"bce={val_base_losses['bce']:.6f} kl={val_base_losses['kl']:.6f} graphs={val_base_graphs}"
+                    )
+                    print(val_base_message)
+                    logging.info(val_base_message)
+                    if not math.isfinite(val_base_losses["base"]):
+                        logging.warning("Nonfinite validation base loss; checkpoint not updated.")
+                    elif val_base_losses["base"] < best_validation_base_loss_score:
+                        best_validation_base_loss_score = float(val_base_losses["base"])
+                        best_validation_base_loss_metadata = {
+                            "epoch": int(epoch),
+                            "epoch_1_based": int(epoch + 1),
+                            "batch": int(batch),
+                            "step": int(step),
+                            "score": float(val_base_losses["base"]),
+                            "score_mode": "validation_base_loss",
+                            "score_definition": (
+                                "kernel_cost + alpha_node_feat * node_feat_loss + alpha_edge_feat * edge_feat_loss "
+                                "on the validation graphs (no rule term), graph-weighted over chunks of "
+                                "train_batch_size, one latent sample per graph"
+                            ),
+                            "components": val_base_losses,
+                            "validation_graphs": int(val_base_graphs),
+                            "model_path": str(best_validation_base_loss_model_path),
+                        }
+                        torch.save(model.state_dict(), str(best_validation_base_loss_model_path))
+                        write_json_file(best_validation_base_loss_metadata_path, best_validation_base_loss_metadata)
+                        val_best_message = (
+                            "New best validation base-loss checkpoint: "
+                            f"score={best_validation_base_loss_score:.6f}, epoch={epoch + 1}"
+                        )
+                        print(val_best_message)
+                        logging.info(val_best_message)
+
                 if ((step + 1) % visulizer_step * 2):
                     torch.save(model.state_dict(), graph_save_path + "model_" + str(epoch) + "_" + str(batch))
             stop = timeit.default_timer()
@@ -4592,6 +4906,14 @@ for epoch in range(start_epoch, epoch_number):
             f" motif={float(weighted_motif_loss_term.detach().cpu().item()):05f} "
             f"| z_kl_loss: {kl_loss.item():05f} | accu: {(acc.item() if torch.is_tensor(acc) else float(acc)):03f}"
         )
+        if grad_norm_before_clip is not None:
+            epoch_status += f" | grad_norm_before_clip: {grad_norm_before_clip:.6g}"
+        if grad_norm_logged is not None:
+            epoch_status += f" | grad_norm: {grad_norm_logged:.6g}"
+        if motif_lagged_std_mse_max is not None:
+            epoch_status += (
+                f" | lagged_std_mse_max: {motif_lagged_std_mse_max:.6g} (statistic {motif_lagged_std_mse_argmax})"
+            )
         print(epoch_status, k_loss_str)
         logging.info(epoch_status + " " + str(k_loss_str))
         if hard_threshold_sweep_summary is not None:
@@ -4611,11 +4933,35 @@ for epoch in range(start_epoch, epoch_number):
         batch += 1
         # scheduler.step()
         # scheduler.step()
+    if motif_lagged_scale is not None:
+        # The sigma of the next epoch, from this epoch's residuals; finalised before the
+        # epoch-boundary checkpoint below, so a resume needs only this value.
+        motif_lagged_variance = motif_lagged_scale.variance()
+        motif_lagged_log_sigma = motif_lagged_scale.log_sigma()
+        motif_lagged_log_sigma_source_epoch = epoch + 1
+        lagged_epoch_message = (
+            f"[lagged-sigma] epoch={epoch + 1} graphs={motif_lagged_scale.graphs} next-epoch sigma: "
+            f"{sigma_summary(motif_lagged_log_sigma)} | scale before floor: "
+            + " ".join(
+                f"{name}=[" + ",".join(f"{float(v) ** 0.5:.5g}" for v in values.tolist()) + "]"
+                for name, values in motif_lagged_variance.items()
+            )
+        )
+        print(lagged_epoch_message)
+        logging.info(lagged_epoch_message)
     if (
         not tiny_overfit
         and checkpoint_interval_epochs > 0
         and (epoch + 1) % checkpoint_interval_epochs == 0
     ):
+        training_state_extra = {}
+        if motif_lagged_scale is not None:
+            training_state_extra["motif_lagged_sigma"] = lagged_state_to_payload(
+                motif_sigma_mode, motif_lagged_log_sigma_source_epoch, motif_lagged_log_sigma
+            )
+        if keep_best_validation_base_loss:
+            training_state_extra["best_validation_base_loss_score"] = float(best_validation_base_loss_score)
+            training_state_extra["best_validation_base_loss_metadata"] = best_validation_base_loss_metadata
         periodic_checkpoint_path = graph_save_dir / f"periodic_epoch_{epoch + 1:05d}.pt"
         torch.save(model.state_dict(), str(periodic_checkpoint_path))
         training_state_checkpoint_path = (
@@ -4633,6 +4979,7 @@ for epoch in range(start_epoch, epoch_number):
             best_validation_mmd_score,
             best_validation_mmd_metadata,
             list_graphs,
+            extra_state=training_state_extra or None,
         )
         periodic_checkpoint_message = (
             "Saved periodic epoch checkpoints: "
@@ -4740,6 +5087,78 @@ if task == "graphGeneration" and not skip_final_evaluation:
     )
     print(final_metric_message)
     logging.info(final_metric_message)
+
+    # Second checkpoint (--keep_best_validation_base_loss): the same final evaluation, after
+    # the one above and into its own subfolder, so no file of the first is overwritten.
+    if keep_best_validation_base_loss:
+        if best_validation_base_loss_model_path.exists():
+            model.load_state_dict(
+                torch.load(str(best_validation_base_loss_model_path), map_location=device)
+            )
+            model.eval()
+            best_validation_base_loss_eval_dir.mkdir(parents=True, exist_ok=True)
+            base_eval_message = (
+                "Final evaluation of the best validation base-loss checkpoint "
+                f"{best_validation_base_loss_model_path}"
+                + (
+                    f" (score={best_validation_base_loss_metadata['score']:.6f}, "
+                    f"epoch={best_validation_base_loss_metadata['epoch_1_based']})"
+                    if best_validation_base_loss_metadata is not None
+                    else ""
+                )
+                + f" -> {best_validation_base_loss_eval_dir}"
+            )
+            print(base_eval_message)
+            logging.info(base_eval_message)
+            base_pyg_graphs = []
+            base_mmd_res = EvalTwoSet(
+                model,
+                test_list_adj,
+                str(best_validation_base_loss_eval_dir) + "/",
+                Save_generated=True,
+                _f_name="final_eval",
+                pyg_graphs_out=base_pyg_graphs,
+                node_feature_info=node_onehot_info,
+                edge_feature_info=edge_onehot_info,
+            )
+            base_pyg_summary = save_final_pyg_evaluation_collections(
+                best_validation_base_loss_eval_dir,
+                base_pyg_graphs,
+                _cache,
+                dataset_name=dataset,
+                generator_name=(
+                    "GraphVAE" if model_name == "kipf" else model_name
+                ),
+                model_source="best_validation_base_loss_model",
+                include_node=model.node_feature_decoder is not None,
+                include_edge=model.edge_feature_decoder is not None,
+            )
+            base_third_party_json = None
+            if third_party_eval:
+                base_third_party_json = run_third_party_graph_realism_eval(
+                    best_validation_base_loss_eval_dir, args, device
+                )
+            base_metric_summary = write_final_metric_summaries(
+                best_validation_base_loss_eval_dir,
+                base_mmd_res,
+                third_party_json_path=base_third_party_json,
+                model_source="best_validation_base_loss_model",
+                pyg_export_summary=base_pyg_summary,
+            )
+            base_metric_message = (
+                "Saved final metric summaries of the base-loss checkpoint: "
+                f"{base_metric_summary['table2_metrics_file']}, "
+                f"{base_metric_summary['table3_metrics_file']}"
+            )
+            print(base_metric_message)
+            logging.info(base_metric_message)
+        else:
+            missing_message = (
+                f"--keep_best_validation_base_loss: no checkpoint at {best_validation_base_loss_model_path}; "
+                "nothing to evaluate."
+            )
+            print(missing_message)
+            logging.warning(missing_message)
 # endregion
 #==========================================================================================
 
