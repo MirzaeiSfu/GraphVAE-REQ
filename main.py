@@ -1716,6 +1716,53 @@ parser.add_argument(
     )
 )
 parser.add_argument(
+    '--score_checkpoints_from',
+    default='',
+    type=str,
+    help=(
+        'Post-hoc own-loss checkpoint comparison, no training (default empty = off). A finished run folder '
+        'of this same configuration; it is only read. Every periodic_epoch_*.pt in it is scored on the '
+        'validation graphs with the run\'s own training loss: the base loss of --keep_best_validation_base_loss '
+        'plus, with the rule loss, the weighted rule term against the validation graphs\' own counts '
+        '(not for lagged sigma modes, whose sigma depends on the training state). Each score is the mean '
+        'over --score_draws latent draws, reseeded identically for every file. The models named in '
+        '--score_evaluate are then evaluated with the usual final evaluation into eval_<name>/ under '
+        'graph_save_path, which must be a new folder. Needs --keep_best_validation_base_loss true.'
+    )
+)
+parser.add_argument(
+    '--score_draws',
+    default=10,
+    type=int,
+    help='Latent draws per checkpoint for --score_checkpoints_from (the score is their mean).'
+)
+parser.add_argument(
+    '--score_seed',
+    default=20270102,
+    type=int,
+    help='Seed set before every draw (seed + draw index) and every evaluation of --score_checkpoints_from.'
+)
+parser.add_argument(
+    '--score_evaluate',
+    default='own_loss,final_epoch,best_validation_mmd',
+    type=str,
+    help=(
+        'Comma list of models evaluated by --score_checkpoints_from: own_loss (periodic file with the '
+        'lowest own loss), base_loss (lowest base part), final_epoch (periodic_epoch_<epoch_number>.pt, '
+        'else the highest-batch model_<epoch_number-1>_<batch>), best_validation_mmd.'
+    )
+)
+parser.add_argument(
+    '--eval_repeats',
+    default=1,
+    type=int,
+    help=(
+        'Generated sets per model evaluated by --score_checkpoints_from (default 1). Set r uses generation '
+        'seed score_seed + 1000*r and is written to eval_<name>/ (r = 0) or eval_<name>/rep_<r>/; each set is '
+        'a full final evaluation against the same test graphs, to be averaged over the sets.'
+    )
+)
+parser.add_argument(
     '--save_validation_checkpoints',
     default=False,
     type=str2bool,
@@ -2182,6 +2229,16 @@ seed_dir_name = f"seed_{args.seed}"
 if graph_save_dir.name != seed_dir_name:
     graph_save_dir = graph_save_dir / seed_dir_name
     run_name = f"{run_name}_{seed_dir_name}"
+
+if args.score_checkpoints_from:
+    # Before anything is written: the scored run folder is only read.
+    _score_src = Path(args.score_checkpoints_from).expanduser().resolve()
+    _score_dst = graph_save_dir.expanduser().resolve()
+    if _score_dst == _score_src or _score_src in _score_dst.parents or _score_dst in _score_src.parents:
+        raise ValueError(
+            f"--score_checkpoints_from: graph_save_path {_score_dst} must be a new folder outside the scored run "
+            f"{_score_src}."
+        )
 
 graph_save_dir.mkdir(parents=True, exist_ok=True)
 graph_save_path = str(graph_save_dir) + "/"
@@ -4104,13 +4161,18 @@ if keep_best_validation_base_loss:
     logging.info(_val_setup_message)
 
 
-def compute_validation_base_loss():
+def compute_validation_base_loss(with_rule_term=False):
     """Base loss (no rule term) on the validation graphs, graph-weighted mean over chunks.
 
     Same terms and weights as the training loss without the motif term. Runs under
     no_grad in eval mode; the caller saves and restores the random state.
+    with_rule_term (post-hoc scoring of --score_checkpoints_from only): also the rule term of
+    the training loss on the same reconstructions ("rule", unweighted; "weighted_rule", as it
+    enters the training loss) and "own" = base + weighted_rule.
     """
     totals = {"base": 0.0, "kernel_cost": 0.0, "bce": 0.0, "kl": 0.0}
+    if with_rule_term:
+        totals.update({"rule": 0.0, "weighted_rule": 0.0, "own": 0.0})
     graphs_seen = 0
     num_val = len(validation_base_loss_graphs.list_adjs)
     with torch.no_grad():
@@ -4150,12 +4212,336 @@ def compute_validation_base_loss():
                     true_node_num=v_true_node_num,
                 )
             weight = len(v_adj)
+            if with_rule_term:
+                v_rule, v_weighted_rule = validation_rule_term(
+                    v_from, v_to, v_logit, v_node_logits, v_edge_logits, v_true_node_num
+                )
+                totals["rule"] += float(v_rule) * weight
+                totals["weighted_rule"] += float(v_weighted_rule) * weight
+                totals["own"] += float(v_base + v_weighted_rule) * weight
             totals["base"] += float(v_base) * weight
             totals["kernel_cost"] += float(v_kernel_cost) * weight
             totals["bce"] += float(v_bce) * weight
             totals["kl"] += float(v_kl) * weight
             graphs_seen += weight
     return {key: value / graphs_seen for key, value in totals.items()}, graphs_seen
+
+
+#=========================================================================================
+# Post-hoc own-loss checkpoint comparison (--score_checkpoints_from; off by default). No
+# training: score the periodic weights of a finished run of this same configuration on the
+# validation graphs with the run's own training loss, evaluate the chosen models with the
+# usual final evaluation into eval_<name>/ under the (new) graph_save_path, and exit.
+if args.score_checkpoints_from:
+    score_source_dir = Path(args.score_checkpoints_from).expanduser().resolve()
+    if not score_source_dir.is_dir():
+        raise ValueError(f"--score_checkpoints_from: no run folder {score_source_dir}")
+    if score_source_dir == graph_save_dir.resolve():
+        raise ValueError("--score_checkpoints_from: graph_save_path must be a new folder, never the scored run.")
+    if validation_base_loss_graphs is None:
+        raise ValueError("--score_checkpoints_from needs --keep_best_validation_base_loss true (validation graphs).")
+    score_evaluate = [name.strip() for name in args.score_evaluate.split(",") if name.strip()]
+    _unknown_eval = set(score_evaluate) - {"own_loss", "base_loss", "final_epoch", "best_validation_mmd"}
+    if _unknown_eval:
+        raise ValueError(f"--score_evaluate: unknown names {sorted(_unknown_eval)}")
+    score_draws = int(args.score_draws)
+    score_seed = int(args.score_seed)
+    if score_draws < 1:
+        raise ValueError("--score_draws must be at least 1.")
+    # Lagged sigma: the sigma in force at an epoch is training state, not a function of the
+    # weights, so only the base part is scored and there is no own-loss selection.
+    score_rule_term = bool(use_motif_loss) and motif_sigma_mode not in LAGGED_SIGMA_MODES
+    if score_rule_term:
+        if motif_temperature_start != motif_temperature_end or motif_temperature_guard_ratio > 0.0:
+            raise ValueError("--score_checkpoints_from supports a constant motif temperature without the guard only.")
+        for _group in motif_group_objectives:
+            if _group.output_mode != 'full_matrix':
+                raise ValueError(f"--score_checkpoints_from supports full_matrix motif groups only; {_group.name!r} is "
+                                 f"{_group.output_mode}.")
+
+        def count_observed_full_matrices(graph_set, num_nodes=None):
+            """Observed full rule matrices of a graph set, exactly as the training targets are built.
+
+            merge_datasets reads processed_* but takes the node counts from list_adjs; pass
+            num_nodes (in processed_* order) when the set has been shuffled since processALL.
+            """
+            _data = merge_datasets(graph_set)
+            if num_nodes is not None:
+                if len(num_nodes) != len(_data['num_nodes']):
+                    raise RuntimeError("num_nodes does not match the graph set.")
+                _data['num_nodes'] = list(num_nodes)
+            _wrapper = DataWrapper(
+                _data,
+                motif_counter.relation_keys,
+                node_onehot_info,
+                edge_onehot_info=edge_onehot_info,
+                edge_feature_info_mapping=motif_counter.feature_info_mapping,
+                device=device,
+                node_counts=_data['num_nodes'] if args.motif_mask_padded_nodes else None,
+                self_loops=motif_self_loops,
+            )
+            _matrices, _mask = motif_counter.count_batch(
+                _wrapper,
+                batch_size=motif_batch_size,
+                selected_rules_values=active_motif_rule_value_selection,
+                output_mode='full_matrix',
+                detach_to_cpu=True,
+            )
+            if motif_exclude_diagonal:
+                _mask = exclude_square_diagonal(_mask)
+            return _matrices, _mask
+
+        # Self-check: the same path on the training graphs must reproduce the training targets.
+        # list_graphs.shuffle() permuted list_adjs and motif_full_matrices but not processed_*
+        # (original order): count in the original order with the node counts put back into that
+        # order, then permute the result into the current order.
+        _order_ids = list_graphs.get_order_ids()
+        _original_num_nodes = [None] * len(_order_ids)
+        for _position, _original_index in enumerate(_order_ids):
+            _original_num_nodes[_original_index] = int(list_graphs.list_adjs[_position].shape[0])
+        _train_check, _train_check_mask = count_observed_full_matrices(list_graphs, num_nodes=_original_num_nodes)
+        _train_check = _train_check[torch.as_tensor(_order_ids, dtype=torch.long)]
+        if not (
+            torch.equal(_train_check.cpu(), list_graphs.motif_full_matrices.cpu())
+            and torch.equal(_train_check_mask.cpu(), list_graphs.motif_full_matrix_mask.cpu())
+        ):
+            raise RuntimeError("Recounting the training graphs does not reproduce the training rule targets.")
+        validation_motif_full_matrices, validation_motif_full_matrix_mask = count_observed_full_matrices(
+            validation_base_loss_graphs
+        )
+        if not torch.equal(validation_motif_full_matrix_mask.cpu(), list_graphs.motif_full_matrix_mask.cpu()):
+            raise RuntimeError("Validation and training rule-matrix masks differ.")
+        if validation_motif_full_matrices.shape[0] != len(validation_base_loss_graphs.list_adjs):
+            raise RuntimeError("One set of validation rule matrices per validation graph expected.")
+        print(f"SCORE: training targets reproduced; validation rule targets {tuple(validation_motif_full_matrices.shape)}")
+        logging.info(f"SCORE: training targets reproduced; validation rule targets "
+                     f"{tuple(validation_motif_full_matrices.shape)}")
+
+        def validation_rule_term(v_from, v_to, v_logit, v_node_logits, v_edge_logits, v_true_node_num):
+            """Rule term of the training loss (unweighted, weighted) for validation chunk [v_from, v_to)."""
+            _recon_wrapper = ReconstructedDataWrapper(
+                reconstructed_adj=v_logit,
+                node_feat_logits=v_node_logits,
+                edge_feat_logits=v_edge_logits,
+                relation_keys=motif_counter.relation_keys,
+                node_onehot_info=node_onehot_info,
+                feature_onehot_mapping=wrapper.feature_onehot_mapping,
+                edge_onehot_info=edge_onehot_info,
+                edge_feature_info_mapping=motif_counter.feature_info_mapping,
+                use_soft_adj=True,
+                prob_temperature=motif_temperature_start,
+                device=device,
+                node_counts=v_true_node_num if args.motif_mask_padded_nodes else None,
+                adj_is_logits=True,
+                self_loops=None if motif_self_loops else False,
+            )
+            _predicted, _predicted_mask = motif_counter.count_batch(
+                _recon_wrapper,
+                batch_size=motif_batch_size,
+                selected_rules_values=active_motif_rule_value_selection,
+                output_mode='full_matrix',
+            )
+            if motif_exclude_diagonal:
+                _predicted_mask = exclude_square_diagonal(_predicted_mask)
+            if not torch.equal(_predicted_mask.cpu(), validation_motif_full_matrix_mask.cpu()):
+                raise RuntimeError("Observed and reconstructed validation rule-matrix masks differ.")
+            _grouped = compute_grouped_motif_loss(
+                observed_full_matrices=validation_motif_full_matrices[v_from:v_to].to(device),
+                predicted_full_matrices=_predicted,
+                full_matrix_mask=_predicted_mask,
+                groups=motif_group_objectives,
+                histogram_num_bins=motif_histogram_num_bins,
+                histogram_smoothing=motif_histogram_smoothing,
+            )
+            return _grouped.loss, _grouped.weighted_loss
+
+    def score_reseed(seed_value):
+        random.seed(seed_value)
+        np.random.seed(seed_value)
+        torch.manual_seed(seed_value)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(seed_value)
+        if hasattr(dgl, "seed"):
+            dgl.seed(seed_value)
+
+    def _file_epoch(path):
+        return int(re.search(r"(\d+)\.pt$", path.name).group(1))
+
+    def write_json_atomic(path, payload):
+        """write_json_file through a temporary file, so a requeue never sees a half-written file."""
+        _tmp = Path(str(path) + ".tmp")
+        write_json_file(_tmp, payload)
+        os.replace(_tmp, path)
+
+    score_periodic_files = sorted(score_source_dir.glob("periodic_epoch_*.pt"), key=_file_epoch)
+    score_path = graph_save_dir / "own_loss_scores.json"
+    score_settings = {
+        "source": str(score_source_dir),
+        "draws": score_draws,
+        "seed": score_seed,
+        "rule_term": score_rule_term,
+        "files": [p.name for p in score_periodic_files],
+    }
+    score_records = None
+    if score_path.exists():
+        try:
+            _previous = json.loads(score_path.read_text())
+        except (OSError, ValueError):
+            _previous = {}
+        if _previous.get("settings") == score_settings:
+            score_records = _previous["records"]
+            print(f"SCORE: reusing {score_path}")
+    if score_records is None:
+        score_records = []
+        for _path in score_periodic_files:
+            model.load_state_dict(torch.load(str(_path), map_location=device))
+            model.eval()
+            _draw_values = []
+            for _draw in range(score_draws):
+                score_reseed(score_seed + _draw)
+                _values, _graphs = compute_validation_base_loss(with_rule_term=score_rule_term)
+                _draw_values.append(_values)
+            _keys = list(_draw_values[0])
+            _record = {
+                "file": _path.name,
+                "epoch": _file_epoch(_path),
+                "validation_graphs": int(_graphs),
+                "mean": {k: float(np.mean([v[k] for v in _draw_values])) for k in _keys},
+                "sd": {k: float(np.std([v[k] for v in _draw_values], ddof=1)) if score_draws > 1 else 0.0
+                       for k in _keys},
+            }
+            score_records.append(_record)
+            _score_message = f"[score] {_path.name} " + " ".join(
+                f"{k}={_record['mean'][k]:.6f}(sd {_record['sd'][k]:.2g})" for k in _keys
+            )
+            print(_score_message)
+            logging.info(_score_message)
+
+    score_selection = {}
+    if score_records:
+        _criteria = [("base_loss", "base")]
+        if score_rule_term or not use_motif_loss:
+            _criteria.insert(0, ("own_loss", "own" if score_rule_term else "base"))
+        for _name, _key in _criteria:
+            _ranked = sorted(score_records, key=lambda record: record["mean"][_key])
+            score_selection[_name] = {
+                "file": _ranked[0]["file"],
+                "epoch": _ranked[0]["epoch"],
+                "criterion": _key,
+                "score": _ranked[0]["mean"][_key],
+                "score_sd": _ranked[0]["sd"][_key],
+                "runner_up_file": _ranked[1]["file"] if len(_ranked) > 1 else None,
+                "margin_to_runner_up": (_ranked[1]["mean"][_key] - _ranked[0]["mean"][_key])
+                if len(_ranked) > 1 else None,
+            }
+    write_json_atomic(score_path, {
+        "settings": score_settings,
+        "records": score_records,
+        "selection": score_selection,
+        "definition": (
+            "mean over draws of the validation training loss: base = kernel_cost + weighted node/edge "
+            "feature losses (as --keep_best_validation_base_loss); own = base + weighted rule term "
+            "against the validation graphs' counts (rule-loss runs, non-lagged sigma); base arm: own = base"
+        ),
+    })
+    print(f"SCORE: selection {score_selection}")
+    logging.info(f"SCORE: selection {score_selection}")
+
+    score_final_file = score_source_dir / f"periodic_epoch_{epoch_number:05d}.pt"
+    if not score_final_file.exists():
+        _final_candidates = []
+        for _path in score_source_dir.glob(f"model_{epoch_number - 1}_*"):
+            _match = re.fullmatch(rf"model_{epoch_number - 1}_(\d+)", _path.name)
+            if _match:
+                _final_candidates.append((int(_match.group(1)), _path))
+        score_final_file = max(_final_candidates)[1] if _final_candidates else None
+    score_models = {
+        "final_epoch": score_final_file,
+        "best_validation_mmd": score_source_dir / "best_validation_mmd_model",
+    }
+    for _name in ("own_loss", "base_loss"):
+        if _name in score_selection:
+            score_models[_name] = score_source_dir / score_selection[_name]["file"]
+
+    # Each evaluated model gets --eval_repeats generated sets: set r uses generation seed
+    # score_seed + 1000 * r and goes to eval_<name>/ (r = 0) or eval_<name>/rep_<r>/.
+    eval_repeats = int(args.eval_repeats)
+    if eval_repeats < 1:
+        raise ValueError("--eval_repeats must be at least 1.")
+    for _name, _rep in [(n, r) for n in score_evaluate for r in range(eval_repeats)]:
+        _path = score_models.get(_name)
+        if _path is None or not Path(_path).exists():
+            if _rep == 0:
+                _skip_message = f"SCORE: no model for {_name} in {score_source_dir}; not evaluated."
+                print(_skip_message)
+                logging.warning(_skip_message)
+            continue
+        _generation_seed = score_seed + 1000 * _rep
+        _out_dir = graph_save_dir / f"eval_{_name}"
+        if _rep > 0:
+            _out_dir = _out_dir / f"rep_{_rep}"
+        # Completion marker written last; a folder without it (interrupted evaluation), or with
+        # another model or seed, is redone. Markers written before --eval_repeats carry no seed
+        # and were made with score_seed.
+        _marker_path = _out_dir / "posthoc_eval_done.json"
+        if _marker_path.exists():
+            try:
+                _marker = json.loads(_marker_path.read_text())
+            except (OSError, ValueError):
+                _marker = {}
+            if _marker.get("path") == str(_path) and _marker.get("generation_seed", score_seed) == _generation_seed:
+                print(f"SCORE: {_out_dir} already evaluated; skipped.")
+                continue
+        _out_dir.mkdir(parents=True, exist_ok=True)
+        model.load_state_dict(torch.load(str(_path), map_location=device))
+        model.eval()
+        write_json_file(_out_dir / "evaluated_checkpoint.json", {
+            "name": _name,
+            "path": str(_path),
+            "bytes": Path(_path).stat().st_size,
+            "selection": score_selection.get(_name),
+            "seed": _generation_seed,
+            "repeat": _rep,
+        })
+        _eval_message = f"SCORE: final evaluation of {_name} (set {_rep}, seed {_generation_seed}) = {_path} -> {_out_dir}"
+        print(_eval_message)
+        logging.info(_eval_message)
+        score_reseed(_generation_seed)
+        _pyg_graphs = []
+        _mmd_res = EvalTwoSet(
+            model,
+            test_list_adj,
+            str(_out_dir) + "/",
+            Save_generated=True,
+            _f_name="final_eval",
+            pyg_graphs_out=_pyg_graphs,
+            node_feature_info=node_onehot_info,
+            edge_feature_info=edge_onehot_info,
+        )
+        _pyg_summary = save_final_pyg_evaluation_collections(
+            _out_dir,
+            _pyg_graphs,
+            _cache,
+            dataset_name=dataset,
+            generator_name=("GraphVAE" if model_name == "kipf" else model_name),
+            model_source=f"posthoc_{_name}",
+            include_node=model.node_feature_decoder is not None,
+            include_edge=model.edge_feature_decoder is not None,
+        )
+        _third_party_json = run_third_party_graph_realism_eval(_out_dir, args, device) if third_party_eval else None
+        write_final_metric_summaries(
+            _out_dir,
+            _mmd_res,
+            third_party_json_path=_third_party_json,
+            model_source=f"posthoc_{_name}",
+            pyg_export_summary=_pyg_summary,
+        )
+        write_json_atomic(_marker_path, {
+            "name": _name, "path": str(_path), "generation_seed": _generation_seed, "repeat": _rep,
+        })
+    print("SCORE: done")
+    logging.info("SCORE: done")
+    sys.exit(0)
 
 
 #=========================================================================================
